@@ -68,6 +68,8 @@ import org.jspecify.annotations.Nullable;
 class SbomBuilder<T extends BaseCyclonedxTask> {
 
     private static final Logger LOGGER = Logging.getLogger(SbomBuilder.class);
+    private static final String GRADLE_VENDOR = "Gradle Inc.";
+    private static final String GRADLE_NAME = "Gradle";
     private final Map<File, List<Hash>> artifactHashes;
     private final List<Hash.Algorithm> hashAlgorithms;
     private final MavenHelper mavenHelper;
@@ -137,27 +139,50 @@ class SbomBuilder<T extends BaseCyclonedxTask> {
         }
 
         final Properties pluginProperties = readPluginProperties();
-        if (!pluginProperties.isEmpty()) {
-            // if schema version is 1.5 or higher use tools instead of tool
-            if (schemaVersion.usesToolInformation()) {
-                final Component component = new Component();
-                component.setType(Component.Type.APPLICATION);
-                component.setAuthor(pluginProperties.getProperty("vendor"));
-                component.setName(pluginProperties.getProperty("name"));
-                component.setVersion(pluginProperties.getProperty("version"));
-                final ToolInformation tool = new ToolInformation();
-                tool.setComponents(Collections.singletonList(component));
-                metadata.setToolChoice(tool);
-            } else {
-                final Tool tool = new Tool();
-                tool.setVendor(pluginProperties.getProperty("vendor"));
-                tool.setName(pluginProperties.getProperty("name"));
-                tool.setVersion(pluginProperties.getProperty("version"));
-                metadata.addTool(tool);
+        final String gradleVersion = task.getGradleVersion().get();
+        // if schema version is 1.5 or higher use tools instead of tool
+        if (schemaVersion.usesToolInformation()) {
+            final List<Component> toolComponents = new ArrayList<>();
+            if (!pluginProperties.isEmpty()) {
+                toolComponents.add(toolComponent(
+                        pluginProperties.getProperty("vendor"),
+                        pluginProperties.getProperty("name"),
+                        pluginProperties.getProperty("version")));
             }
+            toolComponents.add(toolComponent(GRADLE_VENDOR, GRADLE_NAME, gradleVersion));
+            final ToolInformation tool = new ToolInformation();
+            tool.setComponents(toolComponents);
+            metadata.setToolChoice(tool);
+        } else {
+            if (!pluginProperties.isEmpty()) {
+                metadata.addTool(legacyTool(
+                        pluginProperties.getProperty("vendor"),
+                        pluginProperties.getProperty("name"),
+                        pluginProperties.getProperty("version")));
+            }
+            metadata.addTool(legacyTool(GRADLE_VENDOR, GRADLE_NAME, gradleVersion));
         }
 
         return metadata;
+    }
+
+    private static Component toolComponent(
+            final @Nullable String vendor, final @Nullable String name, final @Nullable String toolVersion) {
+        final Component component = new Component();
+        component.setType(Component.Type.APPLICATION);
+        component.setAuthor(vendor);
+        component.setName(name);
+        component.setVersion(toolVersion);
+        return component;
+    }
+
+    private static Tool legacyTool(
+            final @Nullable String vendor, final @Nullable String name, final @Nullable String toolVersion) {
+        final Tool tool = new Tool();
+        tool.setVendor(vendor);
+        tool.setName(name);
+        tool.setVersion(toolVersion);
+        return tool;
     }
 
     private Component buildFinilizedRootComponent(final SbomComponent rootComponent)

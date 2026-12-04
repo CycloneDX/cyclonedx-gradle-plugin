@@ -32,6 +32,7 @@ import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.Optional;
 import org.gradle.api.tasks.OutputFile;
+import org.gradle.util.GradleVersion;
 
 @CacheableTask
 public abstract class BaseCyclonedxTask extends DefaultTask {
@@ -195,8 +196,19 @@ public abstract class BaseCyclonedxTask extends DefaultTask {
     @Input
     public abstract Property<Boolean> getIncludeLicenseText();
 
+    /**
+     * The version of Gradle that executes the task, recorded in the SBOM metadata as a tool next to this plugin.
+     * It is a task input so that an up-to-date check or a build cache hit never returns an SBOM produced by a
+     * different Gradle version. Defaults to the running Gradle version and should rarely need to be overridden.
+     *
+     * @return the Gradle runtime version
+     */
+    @Input
+    public abstract Property<String> getGradleVersion();
+
     public BaseCyclonedxTask() {
         super();
+        getGradleVersion().convention(GradleVersion.current().getVersion());
         getComponentGroup().convention(getProject().getProviders().provider(() -> getProject()
                 .getGroup()
                 .toString()));

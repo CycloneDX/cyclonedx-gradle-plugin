@@ -365,6 +365,7 @@ Groovy.
 | `organizationalEntity` | `OrganizationalEntity` | Not set | Manufacturer or organizational metadata for the SBOM. |
 | `licenseChoice` | `LicenseChoice` | Not set | License information placed in the SBOM metadata. |
 | `externalReferences` | `List<ExternalReference>` | Not set | External references added to the main component. A VCS reference is detected from CI or the Git remote when one was not supplied. |
+| `gradleVersion` | `String` | Running Gradle version | Gradle version recorded as a separate `metadata.tools` entry next to the plugin. It is a task input, so a different Gradle version re-runs the task. |
 | `jsonOutput` | `RegularFileProperty` | Task-specific `bom.json` | JSON output. Clear its convention to disable JSON. |
 | `xmlOutput` | `RegularFileProperty` | Task-specific `bom.xml` | XML output. Clear its convention to disable XML. |
 

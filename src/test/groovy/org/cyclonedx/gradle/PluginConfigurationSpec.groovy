@@ -7,6 +7,7 @@ import org.cyclonedx.model.Component
 import org.cyclonedx.model.ExternalReference
 import org.cyclonedx.model.Tool
 import org.gradle.api.JavaVersion
+import org.gradle.util.GradleVersion
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import spock.lang.IgnoreIf
@@ -1004,7 +1005,7 @@ class PluginConfigurationSpec extends Specification {
         result.task(":cyclonedxDirectBom").outcome == TaskOutcome.SUCCESS
         File jsonBom = new File(testDir, "build/reports/cyclonedx-direct/bom.json")
         Bom bom = new ObjectMapper().readValue(jsonBom, Bom.class)
-        assert bom.getMetadata().getToolChoice().getComponents().size() == 1
+        assert bom.getMetadata().getToolChoice().getComponents().size() == 2
         Component cycloneDxTool = bom.getMetadata().getToolChoice().getComponents().get(0)
         assert cycloneDxTool.getName() == "cyclonedx-gradle-plugin"
         assert cycloneDxTool.getAuthor() == "CycloneDX"
@@ -1012,6 +1013,87 @@ class PluginConfigurationSpec extends Specification {
         where:
         taskName = 'cyclonedxDirectBom'
         javaVersion = JavaVersion.current()
+    }
+
+    def "should record the running Gradle version as a separate tool in the direct and aggregate SBOMs"() {
+        given:
+        File testDir = TestUtils.createFromString("""
+            plugins {
+                id 'org.cyclonedx.bom'
+                id 'java'
+            }
+            repositories {
+                mavenCentral()
+            }
+            group = 'com.example'
+            version = '1.0.0'
+            dependencies {
+                implementation group: 'org.apache.logging.log4j', name: 'log4j-core', version:'2.15.0'
+            }""", "rootProject.name = 'hello-world'")
+
+        when:
+        def result = GradleRunner.create()
+            .withProjectDir(testDir)
+            .withArguments(TestUtils.arguments("cyclonedxDirectBom", "cyclonedxBom"))
+            .withPluginClasspath()
+            .build()
+
+        then:
+        result.task(":cyclonedxDirectBom").outcome == TaskOutcome.SUCCESS
+        result.task(":cyclonedxBom").outcome == TaskOutcome.SUCCESS
+        def runningVersion = GradleVersion.current().getVersion()
+        ["build/reports/cyclonedx-direct", "build/reports/cyclonedx"].each { dir ->
+            Bom jsonBom = new ObjectMapper().readValue(new File(testDir, dir + "/bom.json"), Bom.class)
+            def tools = jsonBom.getMetadata().getToolChoice().getComponents()
+            assert tools*.getName() == ["cyclonedx-gradle-plugin", "Gradle"]
+            assert tools[1].getVersion() == runningVersion
+            assert tools[1].getAuthor() == "Gradle Inc."
+            assert !(jsonBom.getComponents() ?: []).any { it.getName() == "Gradle" }
+            assert !(jsonBom.getDependencies() ?: []).any { it.getRef() == tools[1].getBomRef() }
+
+            Bom xmlBom = new org.cyclonedx.parsers.XmlParser().parse(new File(testDir, dir + "/bom.xml"))
+            def xmlTools = xmlBom.getMetadata().getToolChoice().getComponents()
+            assert xmlTools*.getName() == ["cyclonedx-gradle-plugin", "Gradle"]
+            assert xmlTools[1].getVersion() == runningVersion
+        }
+    }
+
+    def "should re-run the tasks when the Gradle version changes"() {
+        given:
+        def buildScript = { String gradleVersion -> """
+            plugins {
+                id 'org.cyclonedx.bom'
+                id 'java'
+            }
+            group = 'com.example'
+            version = '1.0.0'
+            tasks.withType(org.cyclonedx.gradle.BaseCyclonedxTask) {
+                gradleVersion = '${gradleVersion}'
+            }"""
+        }
+        File testDir = TestUtils.createFromString(buildScript("1.2.3"), "rootProject.name = 'hello-world'")
+        def run = {
+            GradleRunner.create()
+                .withProjectDir(testDir)
+                .withArguments(TestUtils.arguments("cyclonedxDirectBom", "cyclonedxBom"))
+                .withPluginClasspath()
+                .build()
+        }
+
+        when:
+        def first = run()
+        def second = run()
+        new File(testDir, "build.gradle").text = buildScript("4.5.6")
+        def third = run()
+
+        then:
+        first.task(":cyclonedxDirectBom").outcome == TaskOutcome.SUCCESS
+        second.task(":cyclonedxDirectBom").outcome == TaskOutcome.UP_TO_DATE
+        third.task(":cyclonedxDirectBom").outcome == TaskOutcome.SUCCESS
+        third.task(":cyclonedxBom").outcome == TaskOutcome.SUCCESS
+        Bom bom = new ObjectMapper().readValue(
+            new File(testDir, "build/reports/cyclonedx/bom.json"), Bom.class)
+        bom.getMetadata().getToolChoice().getComponents()[1].getVersion() == "4.5.6"
     }
 
     def "should use legacy tools section if schema is below 1.5"() {
@@ -1044,10 +1126,14 @@ class PluginConfigurationSpec extends Specification {
         result.task(":cyclonedxDirectBom").outcome == TaskOutcome.SUCCESS
         File jsonBom = new File(testDir, "build/reports/cyclonedx-direct/bom.json")
         Bom bom = new ObjectMapper().readValue(jsonBom, Bom.class)
-        assert bom.getMetadata().getTools().size() == 1
+        assert bom.getMetadata().getTools().size() == 2
         Tool tool = bom.getMetadata().getTools().get(0);
         assert tool.getName() == "cyclonedx-gradle-plugin"
         assert tool.getVendor() == "CycloneDX"
+        Tool gradleTool = bom.getMetadata().getTools().get(1);
+        assert gradleTool.getName() == "Gradle"
+        assert gradleTool.getVendor() == "Gradle Inc."
+        assert gradleTool.getVersion() == GradleVersion.current().getVersion()
 
         where:
         taskName = 'cyclonedxDirectBom'
