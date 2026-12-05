@@ -7,6 +7,7 @@ import org.cyclonedx.model.Component
 import org.cyclonedx.model.ExternalReference
 import org.cyclonedx.model.Tool
 import org.gradle.api.JavaVersion
+import org.gradle.util.GradleVersion
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import spock.lang.IgnoreIf
@@ -1004,10 +1005,15 @@ class PluginConfigurationSpec extends Specification {
         result.task(":cyclonedxDirectBom").outcome == TaskOutcome.SUCCESS
         File jsonBom = new File(testDir, "build/reports/cyclonedx-direct/bom.json")
         Bom bom = new ObjectMapper().readValue(jsonBom, Bom.class)
-        assert bom.getMetadata().getToolChoice().getComponents().size() == 1
+        assert bom.getMetadata().getToolChoice().getComponents().size() == 2
         Component cycloneDxTool = bom.getMetadata().getToolChoice().getComponents().get(0)
         assert cycloneDxTool.getName() == "cyclonedx-gradle-plugin"
         assert cycloneDxTool.getAuthor() == "CycloneDX"
+
+        and: "the Gradle runtime is reported with the version that ran the task"
+        Component gradleTool = bom.getMetadata().getToolChoice().getComponents().get(1)
+        assert gradleTool.getName() == "Gradle"
+        assert gradleTool.getVersion() == GradleVersion.current().getVersion()
 
         where:
         taskName = 'cyclonedxDirectBom'
@@ -1044,10 +1050,15 @@ class PluginConfigurationSpec extends Specification {
         result.task(":cyclonedxDirectBom").outcome == TaskOutcome.SUCCESS
         File jsonBom = new File(testDir, "build/reports/cyclonedx-direct/bom.json")
         Bom bom = new ObjectMapper().readValue(jsonBom, Bom.class)
-        assert bom.getMetadata().getTools().size() == 1
+        assert bom.getMetadata().getTools().size() == 2
         Tool tool = bom.getMetadata().getTools().get(0);
         assert tool.getName() == "cyclonedx-gradle-plugin"
         assert tool.getVendor() == "CycloneDX"
+
+        and: "the Gradle runtime is reported with the version that ran the task"
+        Tool gradleTool = bom.getMetadata().getTools().get(1)
+        assert gradleTool.getName() == "Gradle"
+        assert gradleTool.getVersion() == GradleVersion.current().getVersion()
 
         where:
         taskName = 'cyclonedxDirectBom'

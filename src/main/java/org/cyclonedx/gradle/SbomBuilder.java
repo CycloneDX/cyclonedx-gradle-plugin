@@ -136,28 +136,56 @@ class SbomBuilder<T extends BaseCyclonedxTask> {
             }
         }
 
-        final Properties pluginProperties = readPluginProperties();
-        if (!pluginProperties.isEmpty()) {
+        final List<Component> generatorComponents = buildGeneratorComponents();
+        if (!generatorComponents.isEmpty()) {
             // if schema version is 1.5 or higher use tools instead of tool
             if (schemaVersion.usesToolInformation()) {
-                final Component component = new Component();
-                component.setType(Component.Type.APPLICATION);
-                component.setAuthor(pluginProperties.getProperty("vendor"));
-                component.setName(pluginProperties.getProperty("name"));
-                component.setVersion(pluginProperties.getProperty("version"));
                 final ToolInformation tool = new ToolInformation();
-                tool.setComponents(Collections.singletonList(component));
+                tool.setComponents(generatorComponents);
                 metadata.setToolChoice(tool);
             } else {
-                final Tool tool = new Tool();
-                tool.setVendor(pluginProperties.getProperty("vendor"));
-                tool.setName(pluginProperties.getProperty("name"));
-                tool.setVersion(pluginProperties.getProperty("version"));
-                metadata.addTool(tool);
+                generatorComponents.forEach(component -> metadata.addTool(toLegacyTool(component)));
             }
         }
 
         return metadata;
+    }
+
+    /**
+     * Describes the tools that produced the BOM: this plugin when its properties are on the classpath, and the
+     * Gradle runtime that executed the task.
+     *
+     * @return the components to report as generators
+     */
+    private List<Component> buildGeneratorComponents() {
+        final List<Component> components = new ArrayList<>();
+        final Properties pluginProperties = readPluginProperties();
+        if (!pluginProperties.isEmpty()) {
+            components.add(buildGeneratorComponent(
+                    pluginProperties.getProperty("vendor"),
+                    pluginProperties.getProperty("name"),
+                    pluginProperties.getProperty("version")));
+        }
+        components.add(buildGeneratorComponent("Gradle", "Gradle", task.getGradleVersion()));
+        return components;
+    }
+
+    private static Component buildGeneratorComponent(
+            final @Nullable String author, final String name, final @Nullable String version) {
+        final Component component = new Component();
+        component.setType(Component.Type.APPLICATION);
+        component.setAuthor(author);
+        component.setName(name);
+        component.setVersion(version);
+        return component;
+    }
+
+    private static Tool toLegacyTool(final Component component) {
+        final Tool tool = new Tool();
+        tool.setVendor(component.getAuthor());
+        tool.setName(component.getName());
+        tool.setVersion(component.getVersion());
+        return tool;
     }
 
     private Component buildFinilizedRootComponent(final SbomComponent rootComponent)

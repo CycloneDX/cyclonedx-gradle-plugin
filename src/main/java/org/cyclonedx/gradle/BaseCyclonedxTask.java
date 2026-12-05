@@ -32,9 +32,22 @@ import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.Optional;
 import org.gradle.api.tasks.OutputFile;
+import org.gradle.util.GradleVersion;
 
 @CacheableTask
 public abstract class BaseCyclonedxTask extends DefaultTask {
+
+    /**
+     * The version of the Gradle runtime that executes this task.
+     * It is reported in the BOM, and as a task input it keeps an up-to-date or cached BOM from
+     * claiming a Gradle version other than the one that produced it.
+     *
+     * @return the Gradle version
+     */
+    @Input
+    public String getGradleVersion() {
+        return GradleVersion.current().getVersion();
+    }
 
     /**
      * The group of the component that will be used in the BOM.
