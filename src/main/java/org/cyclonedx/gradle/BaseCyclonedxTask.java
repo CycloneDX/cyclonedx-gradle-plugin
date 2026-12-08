@@ -91,7 +91,7 @@ public abstract class BaseCyclonedxTask extends DefaultTask {
 
     /**
      * <p>The output file for the XML report.</p>
-     * <p>If not set, the default is "${project.buildDir}/reports/cyclonedx/bom.xml".</p>
+     * <p>If not set, the default is "${reporting.baseDirectory}/cyclonedx/bom.xml" (by default "build/reports/cyclonedx/bom.xml").</p>
      * <p>To disable the XML output, you need to unset convention: {@code xmlOutput.unsetConvention()}</p>
      *
      * @return the XML output file property
@@ -104,7 +104,7 @@ public abstract class BaseCyclonedxTask extends DefaultTask {
 
     /**
      * <p>The output file for the JSON report.</p>
-     * <p>If not set, the default is "${project.buildDir}/reports/cyclonedx/bom.json".</p>
+     * <p>If not set, the default is "${reporting.baseDirectory}/cyclonedx/bom.json" (by default "build/reports/cyclonedx/bom.json").</p>
      * <p>To disable the JSON output, you need to unset convention: {@code jsonOutput.unsetConvention()}</p>
      *
      * @return the JSON output file property
