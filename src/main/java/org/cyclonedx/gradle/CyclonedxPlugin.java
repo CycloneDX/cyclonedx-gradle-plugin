@@ -33,7 +33,9 @@ import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.Directory;
 import org.gradle.api.logging.Logger;
 import org.gradle.api.logging.Logging;
+import org.gradle.api.plugins.ReportingBasePlugin;
 import org.gradle.api.provider.Provider;
+import org.gradle.api.reporting.ReportingExtension;
 import org.gradle.api.tasks.TaskProvider;
 
 /**
@@ -58,8 +60,8 @@ public class CyclonedxPlugin implements Plugin<Project> {
                 "cyclonedxDirectBom",
                 "cyclonedxBom",
                 "cyclonedxBom",
-                "reports/cyclonedx-direct",
-                "reports/cyclonedx");
+                "cyclonedx-direct",
+                "cyclonedx");
     }
 
     protected CyclonedxPlugin(
@@ -109,6 +111,8 @@ public class CyclonedxPlugin implements Plugin<Project> {
     }
 
     private void configureProject(final Project project) {
+        project.getPluginManager().apply(ReportingBasePlugin.class);
+
         // Outgoing configuration to publish SBOMs as artifacts
         final Configuration cyclonedxBomConfiguration =
                 project.getConfigurations().maybeCreate(cyclonedxDirectConfigurationName);
@@ -123,10 +127,9 @@ public class CyclonedxPlugin implements Plugin<Project> {
             task.dependsOn(getProjectAndSubprojects(project)
                     .map(p -> p.getTasks().named(cyclonedxDirectTaskName))
                     .toArray(Object[]::new));
-            final Provider<Directory> aggregateReportDir =
-                    project.getLayout().getBuildDirectory().dir(cyclonedxAggregateReportDir);
-            task.getXmlOutput().convention(aggregateReportDir.get().file("bom.xml"));
-            task.getJsonOutput().convention(aggregateReportDir.get().file("bom.json"));
+            final Provider<Directory> aggregateReportDir = reportsDirectory(project, cyclonedxAggregateReportDir);
+            task.getXmlOutput().convention(aggregateReportDir.map(dir -> dir.file("bom.xml")));
+            task.getJsonOutput().convention(aggregateReportDir.map(dir -> dir.file("bom.json")));
             // Wire inputs from configuration files
             final Provider<ConfigurableFileCollection> files = project.getProviders()
                     .provider(() -> project.getObjects().fileCollection().from(cyclonedxBomAggregateConfiguration));
@@ -145,10 +148,9 @@ public class CyclonedxPlugin implements Plugin<Project> {
         }
         final TaskProvider<CyclonedxDirectTask> taskProvider = project.getTasks()
                 .register(cyclonedxDirectTaskName, CyclonedxDirectTask.class, task -> {
-                    final Provider<Directory> dir =
-                            project.getLayout().getBuildDirectory().dir(cyclonedxDirectReportDir);
-                    task.getXmlOutput().convention(dir.get().file("bom.xml"));
-                    task.getJsonOutput().convention(dir.get().file("bom.json"));
+                    final Provider<Directory> dir = reportsDirectory(project, cyclonedxDirectReportDir);
+                    task.getXmlOutput().convention(dir.map(d -> d.file("bom.xml")));
+                    task.getJsonOutput().convention(dir.map(d -> d.file("bom.json")));
                     task.getAggregateConfigurationName().convention(cyclonedxAggregateConfigurationName);
                 });
 
@@ -156,6 +158,13 @@ public class CyclonedxPlugin implements Plugin<Project> {
                 .getByName(cyclonedxDirectConfigurationName)
                 .getOutgoing()
                 .artifacts(taskProvider.map(CyclonedxDirectTask::getOutputFiles), a -> a.builtBy(taskProvider));
+    }
+
+    private static Provider<Directory> reportsDirectory(final Project project, final String path) {
+        return project.getExtensions()
+                .getByType(ReportingExtension.class)
+                .getBaseDirectory()
+                .dir(path);
     }
 
     private boolean hasEnabledDirectBomTask(final Project project) {

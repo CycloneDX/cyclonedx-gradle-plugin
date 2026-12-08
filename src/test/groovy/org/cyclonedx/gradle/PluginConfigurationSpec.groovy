@@ -91,6 +91,41 @@ class PluginConfigurationSpec extends Specification {
         javaVersion = JavaVersion.current()
     }
 
+    @Unroll("default output follows the configured reporting base directory, java version: #javaVersion, task name: #taskName")
+    def "default output follows the configured reporting base directory"() {
+        given:
+        File testDir = TestUtils.createFromString("""
+            plugins {
+                id 'org.cyclonedx.bom'
+                id 'java'
+            }
+            group = 'com.example'
+            version = '1.0.0'
+            reporting {
+                baseDirectory = layout.projectDirectory.dir('custom-reports')
+            }""", "rootProject.name = 'hello-world'")
+
+        when:
+        def result = GradleRunner.create()
+            .withProjectDir(testDir)
+            .withArguments(TestUtils.arguments(taskName))
+            .withPluginClasspath()
+            .build()
+
+        then:
+        result.task(":" + taskName).outcome == TaskOutcome.SUCCESS
+        File reportDir = new File(testDir, reportLocation)
+        assert reportDir.exists()
+        reportDir.listFiles({ File file -> file.isFile() } as FileFilter).length == 2
+        assert !new File(testDir, "build/reports").exists()
+
+        where:
+        taskName             | reportLocation
+        "cyclonedxDirectBom" | "custom-reports/cyclonedx-direct"
+        "cyclonedxBom"       | "custom-reports/cyclonedx"
+        javaVersion = JavaVersion.current()
+    }
+
     def "pom-xml-encoding project should not output errors to console"() {
         given:
         File testDir = TestUtils.duplicate("pom-xml-encoding")
