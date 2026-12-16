@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>com.test</groupId>
+    <artifactId>machine-local</artifactId>
+    <version>1.0.0</version>
+    <organization>
+        <name>Org of ${project.artifactId}</name>
+        <url>https://example.org/${project.artifactId}</url>
+    </organization>
+    <scm>
+        <url>file://${user.home}/repo</url>
+    </scm>
+</project>

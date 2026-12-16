@@ -31,7 +31,16 @@ a foundation: `oss-parent` says "Sonatype helps open source projects to set up M
 Apache Software Foundation provides support for the Apache community", `logback-parent` says "logback project pom.xml
 file". In a sample of 600 POMs from one module cache, 97 declare no description and have a parent, so about one module
 in six would carry such a sentence as its own. The Maven plugin does write it; here a module without a description keeps
-none, as before.
+none, as before. The parent walk over the POM embedded in the jar follows the same rule, since in a repository with
+Maven's layout, such as `mavenLocal()`, it finds the parent and would otherwise copy its description.
+
+**The Effective POM is built the way Maven builds a dependency's POM, not a project's.** Handed to Maven as a project's
+POM file, it was interpolated against the build machine's system properties and the directory the POM sits in, so
+`${user.home}` or `${project.basedir}` in a URL or a name became a path on that machine, and a profile activated by a
+file on that machine could add to the model. Handed over as a model source, it is interpolated against its own
+properties, its coordinates and a few platform expressions only, as Maven does for a POM it resolves from a repository;
+an expression it cannot resolve stays literal, and a URL holding one is left out as unparseable, as it was when the raw
+POM was read. In one module cache of 3431 POMs, one uses such an expression in a field enrichment reads.
 
 **The repository a POM deploys to is written as a `distribution-intake` reference, not as `distribution`.** The two
 had been one: the download URL took the `distribution` reference, and the repository URL took it only where the POM
@@ -87,6 +96,11 @@ built: it serves the embedded POM only.
   written as a module's.
 - An inherited `vcs` reference carries the module's artifactId appended to the parent's URL, which is Maven's reading of
   the POMs.
+- A module whose nearest parent with an scm is a foundation's parent POM inherits that POM's repository, which belongs
+  to another project: `oss-parent` 5, 7 and 9 name Sonatype's Subversion repository, `apache` 27 names the repository
+  of the Apache parent POM. In one module cache, 1512 POMs inherit their scm; 17 of them have such a parent as their
+  direct parent (`oss-parent`, `apache`, the Eclipse EE4J `project` and `jboss-parent`). Maven and the Maven plugin
+  report the same, and telling a foundation's parent from a project's own parent would take a heuristic.
 - Modules under a parent that declares a `distributionManagement` repository gain a `distribution-intake` reference to
   that repository's URL, often a staging repository. A component whose own POM declares a repository and no download
   URL loses the `distribution` reference it had, and gains a `distribution-intake` one from schema 1.5 on; one that

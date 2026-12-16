@@ -28,9 +28,9 @@ embeds one, and from the component's **Effective POM**, which supplies whatever 
 _Avoid_: Dependency resolution
 
 **Effective POM**:
-A component's POM with everything it inherits from its parents and imports resolved, as Maven computes it. Through it
-a value a component inherits counts as its own for **Metadata Enrichment**, except a description, which is only ever
-the component's own because a parent's description describes the parent.
+A component's POM with everything it inherits from its parents and imports resolved, as Maven computes it for a
+dependency. Through it a value a component inherits counts as its own for **Metadata Enrichment**, except a
+description, which is only ever the component's own because a parent's description describes the parent.
 _Avoid_: Parent metadata, effective model
 
 **Unresolved Metadata**:
