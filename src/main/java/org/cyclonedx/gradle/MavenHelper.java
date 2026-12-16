@@ -151,12 +151,14 @@ class MavenHelper {
                         component);
             }
         }
+        // The repository a POM deploys to is where the component was published, which is not necessarily where it can
+        // be downloaded from, so it is an intake. Schemas before 1.5 have no such type, and the reference is left out
         if (project.getDistributionManagement() != null
                 && project.getDistributionManagement().getRepository() != null
                 && project.getDistributionManagement().getRepository().getUrl() != null) {
-            if (!doesComponentHaveExternalReference(component, ExternalReference.Type.DISTRIBUTION)) {
+            if (!doesComponentHaveExternalReference(component, ExternalReference.Type.DISTRIBUTION_INTAKE)) {
                 addExternalReference(
-                        ExternalReference.Type.DISTRIBUTION,
+                        ExternalReference.Type.DISTRIBUTION_INTAKE,
                         project.getDistributionManagement().getRepository().getUrl(),
                         component);
             }

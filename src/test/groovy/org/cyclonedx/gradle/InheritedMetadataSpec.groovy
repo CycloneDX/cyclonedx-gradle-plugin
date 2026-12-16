@@ -37,12 +37,13 @@ class InheritedMetadataSpec extends Specification {
 
         and: "each parent url becomes a reference of the child; Maven appends the module to the inherited scm url"
         references(component) == [
-            (ExternalReference.Type.WEBSITE)      : 'https://example.org',
-            (ExternalReference.Type.BUILD_SYSTEM) : 'https://ci.example.org/project',
-            (ExternalReference.Type.DISTRIBUTION) : 'https://downloads.example.org/project',
-            (ExternalReference.Type.ISSUE_TRACKER): 'https://issues.example.org/project',
-            (ExternalReference.Type.MAILING_LIST) : 'https://lists.example.org/project/dev',
-            (ExternalReference.Type.VCS)          : 'https://git.example.org/project/inheriting-child',
+            (ExternalReference.Type.WEBSITE)            : 'https://example.org',
+            (ExternalReference.Type.BUILD_SYSTEM)       : 'https://ci.example.org/project',
+            (ExternalReference.Type.DISTRIBUTION)       : 'https://downloads.example.org/project',
+            (ExternalReference.Type.DISTRIBUTION_INTAKE): 'https://repo.example.org/staging',
+            (ExternalReference.Type.ISSUE_TRACKER)      : 'https://issues.example.org/project',
+            (ExternalReference.Type.MAILING_LIST)       : 'https://lists.example.org/project/dev',
+            (ExternalReference.Type.VCS)                : 'https://git.example.org/project/inheriting-child',
         ]
 
         and: "nothing about its metadata is reported as unresolved"
@@ -125,6 +126,50 @@ class InheritedMetadataSpec extends Specification {
         javaVersion = JavaVersion.current()
     }
 
+    def "the repository a pom publishes to is where it is published, not where it can be downloaded from"() {
+        given: "a component whose pom declares a distribution repository and no download url"
+        File testDir = project('publishing-repository', """
+                implementation("com.test:publishing-only:1.0.0")""")
+
+        when:
+        def result = runner(testDir).build()
+
+        then:
+        result.task(":cyclonedxDirectBom").outcome == TaskOutcome.SUCCESS
+
+        and: "the repository is a distribution-intake reference, and nothing claims a download location"
+        references(component(parseDirectBom(testDir), 'publishing-only')) == [
+            (ExternalReference.Type.DISTRIBUTION_INTAKE): 'https://repo.example.org/internal',
+        ]
+
+        where:
+        javaVersion = JavaVersion.current()
+    }
+
+    def "a schema without distribution-intake leaves the repository out instead of calling it a download location"() {
+        given: "the two components with a distribution repository, written as CycloneDX 1.4"
+        File testDir = project('publishing-repository-1-4', """
+                implementation("com.test:inheriting-child:1.0.0")
+                implementation("com.test:publishing-only:1.0.0")""", "",
+            "schemaVersion = org.cyclonedx.Version.VERSION_14")
+
+        when: "the task validates what it writes against the schema"
+        def result = runner(testDir).build()
+
+        then:
+        result.task(":cyclonedxDirectBom").outcome == TaskOutcome.SUCCESS
+
+        and: "the download url is still the distribution reference, and the repository appears nowhere"
+        Bom bom = parseDirectBom(testDir)
+        references(component(bom, 'inheriting-child'))[ExternalReference.Type.DISTRIBUTION] ==
+            'https://downloads.example.org/project'
+        !references(component(bom, 'inheriting-child')).containsKey(ExternalReference.Type.DISTRIBUTION_INTAKE)
+        references(component(bom, 'publishing-only')).isEmpty()
+
+        where:
+        javaVersion = JavaVersion.current()
+    }
+
     private static GradleRunner runner(File testDir) {
         return GradleRunner.create()
             .withProjectDir(testDir)
@@ -137,7 +182,8 @@ class InheritedMetadataSpec extends Specification {
      * parent pom resolves along with the child's; resolving from the jars alone lets a component whose parent is
      * missing resolve, so that only its metadata fails.
      */
-    private static File project(String rootName, String dependencies, String repositoryOptions = "") {
+    private static File project(
+        String rootName, String dependencies, String repositoryOptions = "", String taskConfiguration = "") {
         String localRepoUri = TestUtils.duplicateRepo("inherited-metadata")
 
         return TestUtils.createFromString("""
@@ -155,6 +201,10 @@ class InheritedMetadataSpec extends Specification {
             version = '1.0.0'
 
             dependencies {$dependencies
+            }
+
+            tasks.named('cyclonedxDirectBom') {
+                $taskConfiguration
             }""", "rootProject.name = '$rootName'")
     }
 

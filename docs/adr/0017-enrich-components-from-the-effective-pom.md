@@ -17,11 +17,12 @@ had `vcs`.
 
 The lookup now returns the **Effective POM** as the project it reports, so every field **Metadata Enrichment** reads
 comes from it: the publisher and the `website` reference from the organization, the `vcs` reference from the scm, and
-the `build-system`, `distribution`, `issue-tracker` and `mailing-list` references from the management blocks and the
-mailing lists. Maven's inheritance rules apply unchanged, including the one that appends the module's artifactId to an
-inherited `url` and `scm.url` unless the parent sets `child.scm.url.inherit.append.path="false"`. That is what
-`mvn help:effective-pom` prints and what the CycloneDX Maven plugin emits, and the POM author controls it. Where the
-**Effective POM** cannot be built, the component still reports what its own POM declares, as
+the `build-system`, `distribution`, `distribution-intake`, `issue-tracker` and `mailing-list` references from the
+management blocks and the mailing lists. Maven's inheritance rules apply unchanged, including the one that appends the
+module's artifactId to an inherited `url` and `scm.url` unless the parent sets
+`child.scm.url.inherit.append.path="false"`. That is what `mvn help:effective-pom` prints and what the CycloneDX Maven
+plugin emits, and the POM author controls it. Where the **Effective POM** cannot be built, the component still reports
+what its own POM declares, as
 [ADR 0009](0009-report-what-the-sbom-could-not-describe.md) decided.
 
 **The description is the one exception: it is written only where the component's own POM declares it.** Maven inherits
@@ -31,6 +32,15 @@ Apache Software Foundation provides support for the Apache community", `logback-
 file". In a sample of 600 POMs from one module cache, 97 declare no description and have a parent, so about one module
 in six would carry such a sentence as its own. The Maven plugin does write it; here a module without a description keeps
 none, as before.
+
+**The repository a POM deploys to is written as a `distribution-intake` reference, not as `distribution`.** The two
+had been one: the download URL took the `distribution` reference, and the repository URL took it only where the POM
+declared no download URL. A repository is where the component was published, which is not necessarily where it can be
+downloaded from, for instance when a library reaches Maven Central through a corporate proxy, and the CycloneDX type
+for it is `distribution-intake`. It became pressing with this decision: the parents most modules share declare a
+staging repository, which every module would otherwise report as its download location. Schemas before 1.5 have no
+`distribution-intake`, and Core leaves such a reference out when it writes them, so a document in an older schema has
+no reference for the repository rather than a wrong one.
 
 The lookup keeps each component's model until the whole graph is traversed, so that a component met in several
 configurations is built once. The **Effective POM** carries the managed dependencies with every imported BOM expanded
@@ -61,6 +71,9 @@ built: it serves the embedded POM only.
 - **Let the Effective POM win over the embedded POM.** The two POMs can differ, as kryo 4.0.3's do: the jar's POM
   declares the scm and the repository's does not. Keeping the embedded POM first keeps every value that was reported
   before.
+- **Keep writing the repository as `distribution` below schema 1.5, as the Maven plugin does.** It would keep the
+  reference in older documents, under a type that states the repository is a download location, which is the claim the
+  change exists to stop making.
 - **Read the project `url` as a `website` reference, as the Maven plugin does.** Nothing reads it today, so adding it
   is new behavior rather than a correction, and belongs in its own opt-in change under
   [ADR 0004](0004-version-the-sbom-output-contract-with-the-plugin.md).
@@ -74,9 +87,11 @@ built: it serves the embedded POM only.
   written as a module's.
 - An inherited `vcs` reference carries the module's artifactId appended to the parent's URL, which is Maven's reading of
   the POMs.
-- Modules under a parent that declares a `distributionManagement` repository gain a `distribution` reference to that
-  repository's URL, often a staging repository. The CycloneDX type for a publishing endpoint is `distribution-intake`,
-  which the Maven plugin writes from schema 1.5 on; this plugin's mapping predates this decision and is unchanged by it.
+- Modules under a parent that declares a `distributionManagement` repository gain a `distribution-intake` reference to
+  that repository's URL, often a staging repository. A component whose own POM declares a repository and no download
+  URL loses the `distribution` reference it had, and gains a `distribution-intake` one from schema 1.5 on; one that
+  declares both keeps its `distribution` reference and gains the intake.
 - The CycloneDX Maven plugin and this plugin now describe the same POM the same way, except for the description, the
-  `website` reference, which this plugin takes from the organization and the Maven plugin from the project `url`, and
-  the `distribution-intake` type.
+  `website` reference, which this plugin takes from the organization and the Maven plugin from the project `url`, and a
+  repository written for a schema before 1.5, which the Maven plugin writes as `distribution` and this plugin leaves
+  out.

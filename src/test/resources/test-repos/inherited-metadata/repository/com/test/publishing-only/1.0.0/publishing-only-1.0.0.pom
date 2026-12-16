@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>com.test</groupId>
+    <artifactId>publishing-only</artifactId>
+    <version>1.0.0</version>
+    <distributionManagement>
+        <repository>
+            <id>internal</id>
+            <url>https://repo.example.org/internal</url>
+        </repository>
+    </distributionManagement>
+</project>

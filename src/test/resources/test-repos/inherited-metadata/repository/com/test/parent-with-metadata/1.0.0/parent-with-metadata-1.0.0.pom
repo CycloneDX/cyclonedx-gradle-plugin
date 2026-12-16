@@ -27,5 +27,9 @@
     </mailingLists>
     <distributionManagement>
         <downloadUrl>https://downloads.example.org/project</downloadUrl>
+        <repository>
+            <id>staging</id>
+            <url>https://repo.example.org/staging</url>
+        </repository>
     </distributionManagement>
 </project>
