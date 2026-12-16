@@ -37,6 +37,7 @@ import org.apache.maven.model.Parent;
 import org.apache.maven.model.building.DefaultModelBuilder;
 import org.apache.maven.model.building.DefaultModelBuilderFactory;
 import org.apache.maven.model.building.DefaultModelBuildingRequest;
+import org.apache.maven.model.building.FileModelSource;
 import org.apache.maven.model.building.ModelBuildingException;
 import org.apache.maven.model.building.ModelBuildingRequest;
 import org.apache.maven.model.building.ModelBuildingResult;
@@ -97,13 +98,29 @@ class MavenHelper {
             final Component component,
             final ModuleVersionIdentifier mid) {
         extractMetadata(project, component);
+        extractParentMetadata(artifact, project, component, mid);
+    }
+
+    /**
+     * Adds what the parents of a project declare and the component still lacks, except a description: a parent's
+     * description describes the parent, not the component.
+     */
+    private void extractParentMetadata(
+            final File artifact,
+            final MavenProject project,
+            final Component component,
+            final ModuleVersionIdentifier mid) {
+        final MavenProject parentProject;
         if (project.getParent() != null) {
-            getClosestMetadata(artifact, project.getParent(), component, mid);
+            parentProject = project.getParent();
         } else if (project.getModel().getParent() != null) {
-            final MavenProject parentProject = retrieveParentProject(artifact, project, mid);
-            if (parentProject != null) {
-                getClosestMetadata(artifact, parentProject, component, mid);
-            }
+            parentProject = retrieveParentProject(artifact, project, mid);
+        } else {
+            parentProject = null;
+        }
+        if (parentProject != null) {
+            extractMetadata(parentProject, component, false);
+            extractParentMetadata(artifact, parentProject, component, mid);
         }
     }
 
@@ -116,13 +133,18 @@ class MavenHelper {
      *            the component to add data to
      */
     public void extractMetadata(final MavenProject project, final Component component) {
+        extractMetadata(project, component, true);
+    }
+
+    private void extractMetadata(
+            final MavenProject project, final Component component, final boolean includeDescription) {
         if (component.getPublisher() == null) {
             // If we don't already have publisher information, retrieve it.
             if (project.getOrganization() != null) {
                 component.setPublisher(project.getOrganization().getName());
             }
         }
-        if (component.getDescription() == null) {
+        if (includeDescription && component.getDescription() == null) {
             // If we don't already have description information, retrieve it.
             component.setDescription(project.getDescription());
         }
@@ -388,8 +410,10 @@ class MavenHelper {
     }
 
     /**
-     * Resolves an effective pom, including properties inherited from parent
-     * hierarchy.
+     * Resolves the Effective POM of a dependency, including what it inherits from its parents and imports. The POM is
+     * handed to Maven as a model source rather than as a project's POM file, so that Maven builds it the way it builds
+     * a dependency's POM: interpolated against its own properties and a few platform expressions only, without the
+     * build machine's directories or properties, and without profiles activated by files on that machine.
      *
      * @param pomFile
      *            the dependency pomFile
@@ -397,15 +421,15 @@ class MavenHelper {
      *            the current gradle project which gets used as the base resolver
      * @param onPomRead
      *            receives every parent and imported POM file resolved while building the model
-     * @return the outcome of building the model, carrying the effective model along with the raw one
+     * @return the outcome of building the model, carrying the Effective POM along with the raw POM
      */
     static ModelBuildingResult resolveEffectivePom(
-            final @Nullable File pomFile, final Project gradleProject, final Consumer<File> onPomRead) {
+            final File pomFile, final Project gradleProject, final Consumer<File> onPomRead) {
         // force the parent POMs and BOMs to be resolved
         final ModelResolver modelResolver = new GradleAssistedMavenModelResolverImpl(gradleProject, onPomRead);
         final ModelBuildingRequest req = new DefaultModelBuildingRequest();
         req.setModelResolver(modelResolver);
-        req.setPomFile(pomFile);
+        req.setModelSource(new FileModelSource(pomFile));
         req.getSystemProperties().putAll(System.getProperties());
         req.setValidationLevel(ModelBuildingRequest.VALIDATION_LEVEL_MINIMAL);
 

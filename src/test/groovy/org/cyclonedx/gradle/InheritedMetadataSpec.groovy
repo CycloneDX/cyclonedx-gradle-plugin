@@ -126,6 +126,49 @@ class InheritedMetadataSpec extends Specification {
         javaVersion = JavaVersion.current()
     }
 
+    def "the parent walk over the pom embedded in the jar does not take the parent's description either"() {
+        given: "a jar embedding a pom with a parent and no description, in a repository with Maven's layout"
+        File testDir = project('embedded-parent-walk', """
+                implementation("com.test:embedded-parent-child:1.0.0")""")
+
+        when:
+        def result = runner(testDir).build()
+
+        then:
+        result.task(":cyclonedxDirectBom").outcome == TaskOutcome.SUCCESS
+
+        and: "the walk finds the parent, which supplies the publisher but not a description"
+        Component component = component(parseDirectBom(testDir), 'embedded-parent-child')
+        component.publisher == 'Example Parent Org'
+        component.description == null
+
+        where:
+        javaVersion = JavaVersion.current()
+    }
+
+    def "a pom is interpolated as Maven interpolates a dependency's pom, so nothing about the build machine gets in"() {
+        given: "a pom using its own coordinates and the home directory of whoever reads it"
+        File testDir = project('machine-local-metadata', """
+                implementation("com.test:machine-local:1.0.0")""")
+
+        when:
+        def result = runner(testDir).build()
+
+        then:
+        result.task(":cyclonedxDirectBom").outcome == TaskOutcome.SUCCESS
+
+        and: "the pom's own coordinates are resolved"
+        Component component = component(parseDirectBom(testDir), 'machine-local')
+        component.publisher == 'Org of machine-local'
+        references(component)[ExternalReference.Type.WEBSITE] == 'https://example.org/machine-local'
+
+        and: "the home directory is not, so the url stays unparseable and is left out"
+        !references(component).containsKey(ExternalReference.Type.VCS)
+
+        where:
+        javaVersion = JavaVersion.current()
+    }
+
     def "the repository a pom publishes to is where it is published, not where it can be downloaded from"() {
         given: "a component whose pom declares a distribution repository and no download url"
         File testDir = project('publishing-repository', """

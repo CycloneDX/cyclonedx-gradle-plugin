@@ -62,7 +62,7 @@ class MavenProjectLookup {
     }
 
     /**
-     * Every POM file read so far, whether by this lookup or by Maven while building an effective model, as a snapshot.
+     * Every POM file read so far, whether by this lookup or by Maven while building an Effective POM, as a snapshot.
      * A POM that was obtained and could not be parsed is included, since its content shaped the document.
      */
     Set<File> getPomFiles() {
@@ -125,7 +125,7 @@ class MavenProjectLookup {
      * component's own declarations replace what it would inherit instead of merging with it, so they are complete
      * even where the rest of the model is not. A POM that cannot be read at all is reported as such instead. The POM is
      * parsed strictly here, which is what tells an error page from a POM, while Maven's model builder skips elements it
-     * does not know: such a POM is read when its model builds and reported unparseable when its model fails.
+     * does not know: such a POM is read when its Effective POM builds and reported unparseable when it fails.
      */
     private MavenMetadata ownDeclarations(
             final File pomFile, final ResolvedComponentResult result, final Exception err) {
@@ -137,7 +137,7 @@ class MavenProjectLookup {
             return MavenMetadata.unresolved(UnresolvedMetadata.POM_UNPARSEABLE);
         }
         LOGGER.warn(
-                "{} Unable to build the effective model of component {}, reporting what its own POM declares",
+                "{} Unable to build the Effective POM of component {}, reporting what its own POM declares",
                 LOG_PREFIX,
                 result.getId(),
                 err);
@@ -146,9 +146,10 @@ class MavenProjectLookup {
 
     /**
      * The Effective POM reduced to what Metadata Enrichment reads. The managed dependencies, with every imported BOM
-     * expanded into them, are the bulk of the model and go along with the other build sections, since the model is
-     * kept until the whole graph is traversed. The description is kept only where the component's own POM declares
-     * one: a parent's description describes the parent, and the parents most modules share describe a foundation.
+     * expanded into them, are the bulk of the model and go along with the other build sections, and with the people
+     * a POM and its parents list, since the model is kept until the whole graph is traversed. The description is kept
+     * only where the component's own POM declares one: a parent's description describes the parent, and the parents
+     * most modules share describe a foundation.
      */
     private static Model descriptiveSections(final ModelBuildingResult built) {
         final Model model = built.getEffectiveModel();
@@ -164,6 +165,8 @@ class MavenProjectLookup {
         model.setReporting(null);
         model.setProperties(null);
         model.setModules(null);
+        model.setDevelopers(null);
+        model.setContributors(null);
         return model;
     }
 
