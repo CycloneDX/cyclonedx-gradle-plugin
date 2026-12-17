@@ -80,8 +80,8 @@ public class CyclonedxUtils {
      * @return the JSON text
      */
     public static String toJsonString(final Version schemaVersion, final Bom bom) {
+        final BomJsonGenerator bomGenerator = BomGeneratorFactory.createJson(schemaVersion, bom);
         try {
-            final BomJsonGenerator bomGenerator = BomGeneratorFactory.createJson(schemaVersion, bom);
             return bomGenerator.toJsonString();
         } catch (Exception e) {
             throw new GradleException("Error serializing bom to json", e);
@@ -96,8 +96,8 @@ public class CyclonedxUtils {
      * @return the XML text
      */
     public static String toXmlString(final Version schemaVersion, final Bom bom) {
+        final BomXmlGenerator bomGenerator = BomGeneratorFactory.createXml(schemaVersion, bom);
         try {
-            final BomXmlGenerator bomGenerator = BomGeneratorFactory.createXml(schemaVersion, bom);
             return bomGenerator.toXmlString();
         } catch (Exception e) {
             throw new GradleException("Error serializing bom to xml", e);
@@ -105,10 +105,11 @@ public class CyclonedxUtils {
     }
 
     public static void writeJsonBom(final Version schemaVersion, final Bom bom, final File destination) {
+        final String bomString = toJsonString(schemaVersion, bom);
         try {
-            writeString(destination, toJsonString(schemaVersion, bom));
+            writeString(destination, bomString);
             LOGGER.info("{} Json BOM saved at {}", LOG_PREFIX, destination);
-        } catch (Exception e) {
+        } catch (IOException e) {
             throw new GradleException("Error writing json bom file", e);
         }
 
@@ -116,10 +117,11 @@ public class CyclonedxUtils {
     }
 
     public static void writeXmlBom(final Version schemaVersion, final Bom bom, final File destination) {
+        final String bomString = toXmlString(schemaVersion, bom);
         try {
-            writeString(destination, toXmlString(schemaVersion, bom));
+            writeString(destination, bomString);
             LOGGER.info("{} XML BOM saved at {}", LOG_PREFIX, destination);
-        } catch (Exception e) {
+        } catch (IOException e) {
             throw new GradleException("Error writing xml bom file", e);
         }
 

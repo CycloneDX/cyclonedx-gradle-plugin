@@ -360,7 +360,7 @@ Groovy.
 | `projectType` | `Component.Type` | `LIBRARY` | CycloneDX type of the main component. Kotlin requires an enum value such as `Component.Type.APPLICATION`; Groovy also accepts a type name such as `'application'`. |
 | `schemaVersion` | `Version` | `VERSION_16` | CycloneDX schema used for serialization. Set `Version.VERSION_17` to opt in to CycloneDX 1.7. |
 | `includeBomSerialNumber` | `Boolean` | `true` | Add a `urn:uuid:` serial number: random, or derived from the document's content when `timestamp` is set. |
-| `timestamp` | `String` | Not set | `metadata.timestamp` as an ISO 8601 date-time with an offset or as seconds since the epoch. Setting it makes the output reproducible; see [Produce reproducible output](#produce-reproducible-output). Not set means the time of generation. |
+| `timestamp` | `String` | Not set | `metadata.timestamp` as an ISO 8601 date-time with an offset or as seconds since the epoch. Setting it makes the output reproducible; see [Produce reproducible output](#produce-reproducible-output). Not set means the time of generation. Schema 1.0 and 1.1 have no metadata, so their documents carry no timestamp. |
 | `includeLicenseText` | `Boolean` | `false` | Include complete license text when it can be resolved. |
 | `includeBuildSystem` | `Boolean` | `true` | Add a `BUILD_SYSTEM` external reference when the build URL can be detected. |
 | `buildSystemEnvironmentVariable` | `String` | Not set | Environment-variable name or `${NAME}` template used instead of automatic CI detection. |
@@ -483,15 +483,19 @@ describe the Aggregate SBOM's main component or metadata.
 
 By default every generated SBOM differs from the previous one: `metadata.timestamp` is the time of generation and the
 serial number is a random UUID, so an archive or image that embeds the document changes on every build. Set
-`timestamp` to make the output reproducible. The same dependencies, configuration, environment-derived metadata and
-plugin version then produce the same bytes, and the serial number, when included, is derived from the document's
-content, so the same document always gets the same serial number and a different document a different one.
+`timestamp` to make the output reproducible. The same dependencies, configuration, environment-derived metadata, plugin
+version, Gradle version, operating system and Java version then produce the same bytes, and the serial number, when
+included, is derived from the document's content, so the same document always gets the same serial number and a
+different document a different one.
 
 The value is an ISO 8601 date-time with an offset, such as `2026-01-02T03:04:05Z`, or the seconds since the epoch,
-which is the form of [`SOURCE_DATE_EPOCH`](https://reproducible-builds.org/docs/source-date-epoch/). The example wires
-that variable into every task of the plugin, and falls back to the time of the commit being built when it is not set.
-It also switches off the build-system reference, which on a CI service names the individual run and would otherwise
-change the document on every run.
+which is the form of [`SOURCE_DATE_EPOCH`](https://reproducible-builds.org/docs/source-date-epoch/). The example, in
+the root build script, wires that variable into every task of the plugin in every project, and falls back to the time
+of the commit being built when it is not set; without a Git checkout and without the variable, the task fails. It also
+switches off the build-system reference, which on a CI service names the individual run and would otherwise change the
+document on every run. Configure every project: each Direct SBOM needs the timestamp to be reproducible on its own,
+and the Aggregate SBOM copies each project's main component, so a build-system reference left on in any project
+changes the aggregate as well.
 
 **Kotlin DSL:**
 
@@ -500,9 +504,11 @@ val commitTime = providers.exec {
     commandLine("git", "log", "-1", "--pretty=%ct")
 }.standardOutput.asText.map { it.trim() }
 
-tasks.withType<org.cyclonedx.gradle.BaseCyclonedxTask>().configureEach {
-    timestamp = providers.environmentVariable("SOURCE_DATE_EPOCH").orElse(commitTime)
-    includeBuildSystem = false
+allprojects {
+    tasks.withType<org.cyclonedx.gradle.BaseCyclonedxTask>().configureEach {
+        timestamp = providers.environmentVariable("SOURCE_DATE_EPOCH").orElse(commitTime)
+        includeBuildSystem = false
+    }
 }
 ```
 
@@ -513,16 +519,26 @@ def commitTime = providers.exec {
     commandLine 'git', 'log', '-1', '--pretty=%ct'
 }.standardOutput.asText.map { it.trim() }
 
-tasks.withType(org.cyclonedx.gradle.BaseCyclonedxTask).configureEach {
-    timestamp = providers.environmentVariable('SOURCE_DATE_EPOCH').orElse(commitTime)
-    includeBuildSystem = false
+allprojects {
+    tasks.withType(org.cyclonedx.gradle.BaseCyclonedxTask).configureEach {
+        timestamp = providers.environmentVariable('SOURCE_DATE_EPOCH').orElse(commitTime)
+        includeBuildSystem = false
+    }
 }
 ```
 
+As in [Configure Direct SBOMs in a multi-project build](#configure-direct-sboms-in-a-multi-project-build), `allprojects`
+is a compatibility shortcut; a convention plugin applied to each project avoids the cross-project coupling.
+
 A value in neither form fails the task. The CycloneDX specification prefers a unique serial number for every generated
 document, even when its content is unchanged, which is why this stays opt-in. Formatting and ordering may change
-between plugin versions, and with them the serial number, so reproducibility holds for one plugin version.
-`dependsOn` lists are sorted by ref whether or not a timestamp is set.
+between plugin versions, and the document names the Gradle version among its tools, so reproducibility holds for one
+plugin version and one Gradle version. The bytes also differ between Windows and other systems, since the line endings
+follow the operating system, and between Java 8 and later versions, since Java 8 provides no SHA-3 hashes. `dependsOn`
+lists are sorted by ref whether or not a timestamp is set.
+
+Schema 1.0 and 1.1 have no `metadata`, so a document in either carries no timestamp, and the task logs a warning when
+one is set.
 
 ### Apply the plugin from an initialization script
 

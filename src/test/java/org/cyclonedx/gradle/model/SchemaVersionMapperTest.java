@@ -98,6 +98,17 @@ class SchemaVersionMapperTest {
         }
     }
 
+    @Test
+    void metadataStartsAt12() {
+        // Core drops the metadata object, and with it the timestamp, below 1.2 via its VersionFilter
+        for (final Version coreVersion : Version.values()) {
+            assertEquals(
+                    coreVersion.getVersion() >= 1.2,
+                    SchemaVersionMapper.from(coreVersion).hasMetadata(),
+                    coreVersion.getVersionString());
+        }
+    }
+
     private void assertThresholds(
             final Version coreVersion,
             final SchemaVersion expected,

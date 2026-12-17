@@ -61,8 +61,9 @@ _Avoid_: Internal output, report format
 
 **Reproducible SBOM**:
 A **Direct SBOM** or **Aggregate SBOM** produced with a supplied timestamp, so that the same **SBOM Evidence**,
-**Resolved Dependency Graph**, task configuration, environment-derived metadata and plugin version yield the same
-bytes. Its serial number names its content rather than the act of generating it.
+**Resolved Dependency Graph**, task configuration, environment-derived metadata, plugin version, Gradle version,
+operating system and Java version yield the same bytes. Its serial number names its content rather than the act of
+generating it.
 _Avoid_: Deterministic BOM, normalized SBOM, fixed-timestamp BOM
 
 **SBOM Attestation**:
@@ -106,9 +107,10 @@ _Avoid_: Test dependency, test scope (unqualified), test source set
 - An **SBOM Attestation** must preserve the boundary of the SBOM it binds. A per-project artifact normally uses that
   project's **Direct SBOM**; an **Aggregate SBOM** is appropriate only when the attested artifact represents the same
   set of **Contributing Projects**.
-- A **Reproducible SBOM** keeps its supplied timestamp and a content-derived serial number. The CycloneDX property
-  taxonomy's `cdx:reproducible` demands that time-based and random values be omitted, so the plugin does not write that
-  property; "reproducible" in this context means same inputs, same bytes, not that marker.
+- A **Reproducible SBOM** keeps its supplied timestamp and a content-derived serial number, in the schema versions
+  that have them: 1.0 has neither, 1.1 has no timestamp. The CycloneDX property taxonomy's `cdx:reproducible` demands
+  that time-based and random values be omitted, so the plugin does not write that property; "reproducible" in this
+  context means same inputs, same bytes, not that marker.
 - A SLSA Build level applies to an artifact's build provenance and build platform, not to its SBOM. Say “an artifact
   with SLSA Build provenance and an attested CycloneDX SBOM”; avoid “SLSA-compliant SBOM.”
 

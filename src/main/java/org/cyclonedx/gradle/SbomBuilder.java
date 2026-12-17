@@ -89,10 +89,18 @@ class SbomBuilder<T extends BaseCyclonedxTask> {
         this.hashAlgorithms = HashUtils.selectAlgorithms(this.version);
         this.mavenHelper = new MavenHelper(task.getIncludeLicenseText().get());
         this.task = task;
-        // read up front, so that a bad value fails the task before the graph is resolved or the inputs are parsed
+        // read up front, so that a bad value fails the task before any document is built or merged
         this.timestamp = task.getTimestamp().isPresent()
                 ? parseTimestamp(task.getTimestamp().get())
                 : null;
+        if (this.timestamp != null && !schemaVersion.hasMetadata()) {
+            LOGGER.warn(
+                    "{} Task '{}' sets a timestamp, but CycloneDX {} has no metadata to hold it, so the document"
+                            + " carries no timestamp. Use schema version 1.2 or later to write it.",
+                    LOG_PREFIX,
+                    task.getPath(),
+                    version.getVersionString());
+        }
     }
 
     /**

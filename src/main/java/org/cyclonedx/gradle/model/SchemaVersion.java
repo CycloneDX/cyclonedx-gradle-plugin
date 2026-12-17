@@ -27,24 +27,29 @@ package org.cyclonedx.gradle.model;
  * for the one-way translation from Core's {@code org.cyclonedx.Version}.
  */
 public enum SchemaVersion {
-    VERSION_10(false, false, false),
-    VERSION_11(false, false, false),
-    VERSION_12(false, false, true),
-    VERSION_13(false, false, true),
-    VERSION_14(false, false, true),
-    VERSION_15(true, false, true),
-    VERSION_16(true, true, true),
-    VERSION_17(true, true, true);
+    VERSION_10(false, false, false, false),
+    VERSION_11(false, false, false, false),
+    VERSION_12(false, false, true, true),
+    VERSION_13(false, false, true, true),
+    VERSION_14(false, false, true, true),
+    VERSION_15(true, false, true, true),
+    VERSION_16(true, true, true, true),
+    VERSION_17(true, true, true, true);
 
     private final boolean usesToolInformation;
     private final boolean usesManufacturer;
     private final boolean includesExtendedHashes;
+    private final boolean hasMetadata;
 
     SchemaVersion(
-            final boolean usesToolInformation, final boolean usesManufacturer, final boolean includesExtendedHashes) {
+            final boolean usesToolInformation,
+            final boolean usesManufacturer,
+            final boolean includesExtendedHashes,
+            final boolean hasMetadata) {
         this.usesToolInformation = usesToolInformation;
         this.usesManufacturer = usesManufacturer;
         this.includesExtendedHashes = includesExtendedHashes;
+        this.hasMetadata = hasMetadata;
     }
 
     /**
@@ -69,5 +74,13 @@ public enum SchemaVersion {
      */
     public boolean includesExtendedHashes() {
         return includesExtendedHashes;
+    }
+
+    /**
+     * @return {@code true} for schema 1.2 and above, where a document has a {@code metadata} object and with it a
+     *     timestamp. Core drops the object below 1.2 via its {@code VersionFilter}.
+     */
+    public boolean hasMetadata() {
+        return hasMetadata;
     }
 }
