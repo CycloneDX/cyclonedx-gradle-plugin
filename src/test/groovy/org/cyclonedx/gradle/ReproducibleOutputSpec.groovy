@@ -13,9 +13,9 @@ import spock.lang.Unroll
 
 /**
  * A Reproducible SBOM is a Direct or Aggregate SBOM produced with a supplied timestamp: the same evidence, dependency
- * graph, task configuration and plugin version give the same bytes, and the serial number names the content. Without
- * a timestamp the documents keep the current time and a random serial number, as before. The order of a Direct
- * SBOM's dependsOn lists is deterministic either way.
+ * graph, task configuration, plugin version and Gradle version give the same bytes, and the serial number names the
+ * content. Without a timestamp the documents keep the current time and a random serial number, as before. The order
+ * of a Direct SBOM's dependsOn lists is deterministic either way.
  */
 @IgnoreIf({ !JavaVersion.current().isCompatibleWith(JavaVersion.VERSION_17) })
 @Unroll("java version: #javaVersion")
@@ -57,13 +57,14 @@ class ReproducibleOutputSpec extends Specification {
         Fixture fixture = fixture(INSTANT)
 
         when:
-        run(fixture)
+        BuildResult result = run(fixture)
 
         then:
         Bom direct = fixture.bom(DIRECT_JSON)
         Bom aggregate = fixture.bom(AGGREGATE_JSON)
         direct.metadata.timestamp.time == INSTANT_MILLIS
         aggregate.metadata.timestamp.time == INSTANT_MILLIS
+        !result.output.contains("has no metadata")
 
         and:
         direct.serialNumber ==~ /urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/
@@ -165,6 +166,29 @@ class ReproducibleOutputSpec extends Specification {
         result.output.contains("ISO 8601")
         result.output.contains("seconds since the epoch")
         result.output.contains("'yesterday'")
+
+        where:
+        javaVersion = JavaVersion.current()
+    }
+
+    def "a schema without metadata warns that the document carries no timestamp"() {
+        given: "schema 1.1 with no output written, since the plugin's 1.1 xml currently fails schema validation"
+        Fixture fixture = fixture(INSTANT, '''
+            schemaVersion = org.cyclonedx.Version.VERSION_11
+            jsonOutput.unsetConvention()
+            xmlOutput.unsetConvention()
+        ''')
+
+        when:
+        BuildResult result = GradleRunner.create()
+            .withProjectDir(fixture.projectDir)
+            .withArguments(TestUtils.arguments(":cyclonedxDirectBom"))
+            .withPluginClasspath()
+            .build()
+
+        then:
+        result.task(":cyclonedxDirectBom").outcome == TaskOutcome.SUCCESS
+        result.output.contains("Task ':cyclonedxDirectBom' sets a timestamp, but CycloneDX 1.1 has no metadata")
 
         where:
         javaVersion = JavaVersion.current()
