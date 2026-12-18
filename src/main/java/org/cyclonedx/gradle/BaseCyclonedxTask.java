@@ -95,10 +95,12 @@ public abstract class BaseCyclonedxTask extends DefaultTask {
 
     /**
      * The file name of the document's main component, its Component File: the archive the build ships it as, not a
-     * path. Read only when {@link #getIncludeBsiFields()} is set, and written as {@code bsi:component:filename} with
+     * path. Used only when {@link #getIncludeBsiFields()} is set, and written as {@code bsi:component:filename} with
      * the flags its format determines; the task does not read the file, so a Java archive gets no executable flag. On
-     * {@code cyclonedxDirectBom} it defaults to the {@code jar} task's archive file name when the {@code java} plugin
-     * is applied; {@code cyclonedxBom} has no default. See ADR 0014.
+     * {@code cyclonedxDirectBom} it defaults to the archive file name of the {@code jar} task when the {@code java}
+     * plugin is applied and that task is an enabled {@code Jar}. The default is looked up only when
+     * {@link #getIncludeBsiFields()} is set, so that a build without the BSI fields never configures the jar task;
+     * {@code cyclonedxBom} has no default. See ADR 0014.
      *
      * @return the file name of the main component
      */

@@ -153,9 +153,13 @@ public class CyclonedxPlugin implements Plugin<Project> {
                     task.getXmlOutput().convention(dir.get().file("bom.xml"));
                     task.getJsonOutput().convention(dir.get().file("bom.json"));
                     task.getAggregateConfigurationName().convention(cyclonedxAggregateConfigurationName);
-                    // the jar is what a JVM project ships; a build shipping another archive sets the name itself
+                    // The jar is what a JVM project ships; a build shipping another archive sets the name itself. It is
+                    // looked up only for the BSI fields: the name is a task input, and looking it up configures the
+                    // jar task, which a build writing only its SBOM must not depend on
                     project.getPluginManager().withPlugin("java", plugin -> task.getComponentFileName()
-                            .convention(project.provider(() -> jarArchiveFileName(project))));
+                            .convention(task.getIncludeBsiFields()
+                                    .flatMap(include ->
+                                            project.provider(() -> include ? jarArchiveFileName(project) : null))));
                 });
 
         project.getConfigurations()

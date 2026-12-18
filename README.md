@@ -369,7 +369,7 @@ Groovy.
 | `licenseChoice` | `LicenseChoice` | Not set | License information placed in the SBOM metadata. |
 | `externalReferences` | `List<ExternalReference>` | Not set | External references added to the main component. A VCS reference is detected from CI or the Git remote when one was not supplied. |
 | `includeBsiFields` | `Boolean` | `false` | Write the component data fields of BSI TR-03183-2 the plugin can derive: each component's file name and flags as `bsi:component:*` properties, and the creator of each resolved module and of the main component as `manufacturer`. See [Write the BSI TR-03183-2 component fields](#write-the-bsi-tr-03183-2-component-fields). |
-| `componentFileName` | `String` | `jar` archive file name on `cyclonedxDirectBom` when the `java` plugin is applied and the `jar` task is enabled, otherwise not set | File name of the main component, written as `bsi:component:filename` when `includeBsiFields` is `true`. Not a path. |
+| `componentFileName` | `String` | `jar` archive file name on `cyclonedxDirectBom` when `includeBsiFields` is `true`, the `java` plugin is applied and the `jar` task is enabled, otherwise not set | File name of the main component, written as `bsi:component:filename` when `includeBsiFields` is `true`. Not a path. |
 | `jsonOutput` | `RegularFileProperty` | Task-specific `bom.json` | JSON output. Clear its convention to disable JSON. |
 | `xmlOutput` | `RegularFileProperty` | Task-specific `bom.xml` | XML output. Clear its convention to disable XML. |
 

@@ -266,6 +266,48 @@ class BsiFieldsSpec extends Specification {
         javaVersion = JavaVersion.current()
     }
 
+    def "leaves the jar task alone unless asked for the BSI fields"() {
+        given: "a jar configuration that fails without a property, which a build writing only its SBOM does not pass"
+        File testDir = singleProject(TestUtils.duplicateRepo("local"), """
+            tasks.named('jar') {
+                archiveClassifier.set(providers.gradleProperty('releaseFlavor').get())
+            }
+            """)
+
+        when:
+        def result = runDirect(testDir)
+
+        then: "the default file name of the main component is not looked up, so the task has no such input"
+        result.task(":cyclonedxDirectBom").outcome == TaskOutcome.SUCCESS
+        result.output.contains("componentFileName         : null")
+
+        where:
+        javaVersion = JavaVersion.current()
+    }
+
+    def "names the main component by the configured jar when asked for the BSI fields"() {
+        given:
+        File testDir = singleProject(TestUtils.duplicateRepo("local"), """
+            tasks.named('jar') {
+                archiveClassifier.set(providers.gradleProperty('releaseFlavor').get())
+            }
+            tasks.cyclonedxDirectBom {
+                includeBsiFields = true
+            }
+            """)
+
+        when:
+        def result = runDirect(testDir, "-PreleaseFlavor=community")
+
+        then:
+        result.task(":cyclonedxDirectBom").outcome == TaskOutcome.SUCCESS
+        fileDescription(parseDirect(testDir).metadata.component) ==
+            "bsi-fields-1.0.0-community.jar: " + JAR_FLAGS_WITHOUT_EXECUTABLE
+
+        where:
+        javaVersion = JavaVersion.current()
+    }
+
     def "names no file for the main component when the jar task is disabled"() {
         given:
         File testDir = singleProject(TestUtils.duplicateRepo("local"), """
@@ -458,10 +500,10 @@ class BsiFieldsSpec extends Specification {
         return testDir
     }
 
-    private static def runDirect(File testDir) {
+    private static def runDirect(File testDir, String... extraArguments) {
         return GradleRunner.create()
             .withProjectDir(testDir)
-            .withArguments(TestUtils.arguments("cyclonedxDirectBom"))
+            .withArguments(TestUtils.arguments((["cyclonedxDirectBom"] + extraArguments.toList()) as String[]))
             .withPluginClasspath()
             .build()
     }

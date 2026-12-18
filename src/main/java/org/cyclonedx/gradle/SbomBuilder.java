@@ -256,9 +256,10 @@ class SbomBuilder<T extends BaseCyclonedxTask> {
         final Component component = toComponent(rootComponent, null, resolveProjectType());
         component.setProperties(null);
         if (task.getIncludeBsiFields().get()) {
-            if (task.getComponentFileName().isPresent()) {
-                component.setProperties(
-                        ComponentFileUtils.describe(task.getComponentFileName().get()));
+            // read once: the default looks the jar task up on every read
+            final String componentFileName = task.getComponentFileName().getOrNull();
+            if (componentFileName != null) {
+                component.setProperties(ComponentFileUtils.describe(componentFileName));
             }
             final OrganizationalEntity organizationalEntity = configuredOrganizationalEntity();
             component.setManufacturer(organizationalEntity != null ? withoutBomRefs(organizationalEntity) : null);
