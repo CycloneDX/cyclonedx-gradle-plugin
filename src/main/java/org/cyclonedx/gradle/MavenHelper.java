@@ -33,7 +33,9 @@ import java.util.jar.JarFile;
 import org.apache.maven.artifact.Artifact;
 import org.apache.maven.model.MailingList;
 import org.apache.maven.model.Model;
+import org.apache.maven.model.Organization;
 import org.apache.maven.model.Parent;
+import org.apache.maven.model.Scm;
 import org.apache.maven.model.building.DefaultModelBuilder;
 import org.apache.maven.model.building.DefaultModelBuilderFactory;
 import org.apache.maven.model.building.DefaultModelBuildingRequest;
@@ -46,6 +48,7 @@ import org.apache.maven.model.resolution.ModelResolver;
 import org.apache.maven.project.MavenProject;
 import org.codehaus.plexus.util.ReaderFactory;
 import org.codehaus.plexus.util.xml.pull.XmlPullParserException;
+import org.cyclonedx.gradle.model.ComponentCreator;
 import org.cyclonedx.model.Component;
 import org.cyclonedx.model.ExternalReference;
 import org.cyclonedx.model.LicenseChoice;
@@ -366,6 +369,54 @@ class MavenHelper {
             }
         }
         return null;
+    }
+
+    /**
+     * The Component Creator a POM declares itself (ADR 0014): its organization URL, else its scm URL, with its
+     * organization's name. What it inherits is left out, since a parent can belong to someone else: many libraries
+     * extend {@code org.sonatype.oss:oss-parent}, whose scm would name Sonatype as their creator. Whether an element
+     * is declared is read from {@code declared}, its value from {@code values}, which for an Effective POM is
+     * interpolated. A url that is no web address and a name left with a placeholder name no creator.
+     *
+     * @param declared the POM as written
+     * @param values the POM to take the values from, the Effective POM or the POM as written
+     * @return the creator, or null when the POM declares neither URL
+     */
+    static @Nullable ComponentCreator declaredCreator(final Model declared, final Model values) {
+        String name = null;
+        String url = null;
+        // Maven inherits the organization only where a POM declares none, so a declared one holds nothing inherited
+        final Organization organization = values.getOrganization();
+        if (declared.getOrganization() != null && organization != null) {
+            // a POM read as written can still carry a placeholder, which names no one
+            final String organizationName = organization.getName();
+            name = organizationName != null && organizationName.contains("${") ? null : organizationName;
+            url = webUrl(organization.getUrl());
+        }
+        // the scm is inherited field by field, so its url counts only where the POM declares the url itself
+        final Scm declaredScm = declared.getScm();
+        final Scm scm = values.getScm();
+        if (url == null && declaredScm != null && declaredScm.getUrl() != null && scm != null) {
+            url = webUrl(scm.getUrl());
+        }
+        return url == null ? null : new ComponentCreator(name, url);
+    }
+
+    /**
+     * The url as a reference to it is written, or null when it is no web address: a page is what the guideline accepts
+     * in place of an email address, and a value such as {@code N/A}, or one left with a placeholder, names no one.
+     */
+    private static @Nullable String webUrl(@Nullable final String url) {
+        if (url == null) {
+            return null;
+        }
+        try {
+            final URI uri = new URI(url.trim());
+            final String scheme = uri.getScheme();
+            return "http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme) ? uri.toString() : null;
+        } catch (URISyntaxException e) {
+            return null;
+        }
     }
 
     /**

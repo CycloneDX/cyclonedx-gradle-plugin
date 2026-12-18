@@ -33,6 +33,8 @@ public class SbomMetaData implements Serializable {
 
     private final List<ExternalReference> externalReferences = new ArrayList<>();
 
+    @Nullable private ComponentCreator creator;
+
     private SbomMetaData() {}
 
     @Nullable public String getPublisher() {
@@ -57,6 +59,20 @@ public class SbomMetaData implements Serializable {
 
     public List<ExternalReference> getExternalReferences() {
         return externalReferences;
+    }
+
+    /**
+     * The creator the component's own POM declares. Unlike the references, which hold what the component inherits as
+     * well, it leaves out what a parent declares (ADR 0014).
+     *
+     * @return the creator, or null when the POM declares none
+     */
+    @Nullable public ComponentCreator getCreator() {
+        return creator;
+    }
+
+    public void setCreator(@Nullable final ComponentCreator creator) {
+        this.creator = creator;
     }
 
     public static SbomMetaData fromComponent(final Component component) {

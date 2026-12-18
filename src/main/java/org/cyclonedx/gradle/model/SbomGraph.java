@@ -90,14 +90,15 @@ public class SbomGraph implements Serializable {
 
     /**
      * What metadata enrichment contributed to each component, as one canonical line per component keyed by its
-     * coordinates: licenses, publisher, description, external references and the unresolved-metadata value. This is
-     * what the document is written from, so the task declares it as an input beside the POM files it was read from:
-     * a document is then only ever served to a build whose metadata is the same, even where the files and the
-     * metadata were read at different moments. Components that were not looked up, project components among them,
-     * have no entry, so the map is empty when metadata resolution is disabled. Every value is written with its length
-     * in front and an absent value is marked as such, so two different enrichment results never encode alike,
-     * whatever the values contain: this line is what tells a stale document from a current one when both fingerprint
-     * the same files, so nothing else may be relied on to separate them.
+     * coordinates: licenses, publisher, description, external references, the creator its own POM declares where the
+     * task writes BSI fields, and the unresolved-metadata value. This is what the document is written from, so the task
+     * declares it as an input beside the POM files it was read from: a document is then only ever served to a build
+     * whose metadata is the same, even where the files and the metadata were read at different moments. Components that
+     * were not looked up, project components among them, have no entry, so the map is empty when metadata resolution is
+     * disabled. Every value is written with its length in front and an absent value is marked as such, an absent
+     * creator by the absence of its fields, so two different enrichment results never encode alike, whatever the values
+     * contain: this line is what tells a stale document from a current one when both fingerprint the same files, so
+     * nothing else may be relied on to separate them.
      */
     public Map<String, String> getMetadataEnrichment() {
         final Map<String, String> enrichment = new TreeMap<>();
@@ -197,6 +198,12 @@ public class SbomGraph implements Serializable {
             for (final ExternalReference reference : metaData.getExternalReferences()) {
                 field(description, "externalReference.type", reference.getType().getTypeName());
                 field(description, "externalReference.url", reference.getUrl());
+            }
+            // written only where there is one, so that the line of a build without BSI fields is what it was
+            final ComponentCreator creator = metaData.getCreator();
+            if (creator != null) {
+                field(description, "creator.name", creator.getName());
+                field(description, "creator.url", creator.getUrl());
             }
         });
         component

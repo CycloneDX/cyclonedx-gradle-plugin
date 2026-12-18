@@ -95,6 +95,19 @@ test only when every configuration that contributed it is a **Test Configuration
 name pattern per [ADR 0005](docs/adr/0005-classify-test-configurations-by-name-pattern.md).
 _Avoid_: Test dependency, test scope (unqualified), test source set
 
+**Component File**:
+The file a component is delivered as: the resolved artifact a **Direct SBOM** hashes, or the archive the build names for
+the document's main component. Described by its file name and, where they can be established, by whether it is
+executable, an archive and structured, in the terms of BSI TR-03183-2. A BOM import or a project of the build has none.
+_Avoid_: artifact (unqualified), deployable, binary
+
+**Component Creator**:
+The organization that created and maintains a component, identified by a URL or an email address as BSI TR-03183-2
+asks. For a resolved module it is read from what its own POM declares, not what it inherits, the organization first
+and the source repository as fallback; the main component has the organizational entity its task configures. A project
+has none in another project's **Direct SBOM**.
+_Avoid_: publisher, supplier, author, vendor
+
 ## Flagged ambiguities
 
 - Prefer **SBOM** in explanatory prose. **BOM** remains correct when referring to CycloneDX specification concepts or
@@ -118,6 +131,10 @@ _Avoid_: Test dependency, test scope (unqualified), test source set
   that have them: 1.0 has neither, 1.1 has no timestamp. The CycloneDX property taxonomy's `cdx:reproducible` demands
   that time-based and random values be omitted, so the plugin does not write that property; "reproducible" in this
   context means same inputs, same bytes, not that marker.
+- Unqualified **artifact** means a module artifact Gradle resolved. The main component's **Component File** is not
+  resolved, it is named by the build.
+- **manufacturer** is the CycloneDX field a **Component Creator** is written to, as **publisher** is the field that
+  carries only the organization's name. Neither names the concept.
 - A SLSA Build level applies to an artifact's build provenance and build platform, not to its SBOM. Say “an artifact
   with SLSA Build provenance and an attested CycloneDX SBOM”; avoid “SLSA-compliant SBOM.”
 

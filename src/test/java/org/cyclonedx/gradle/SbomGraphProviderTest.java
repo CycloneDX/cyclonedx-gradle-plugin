@@ -136,7 +136,7 @@ class SbomGraphProviderTest {
         final Map<ComponentIdentifier, MavenMetadata> cache =
                 (Map<ComponentIdentifier, MavenMetadata>) cacheField.get(lookup);
         final ComponentIdentifier id = () -> "com.test:dependency:1.0.0";
-        cache.put(id, MavenMetadata.of(new MavenProject(new Model())));
+        cache.put(id, MavenMetadata.of(new MavenProject(new Model()), null));
         return cache;
     }
 }

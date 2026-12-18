@@ -38,12 +38,15 @@ import java.util.UUID;
 import org.cyclonedx.Format;
 import org.cyclonedx.Version;
 import org.cyclonedx.gradle.model.ComponentComparator;
+import org.cyclonedx.gradle.model.ComponentCreator;
 import org.cyclonedx.gradle.model.DependencyComparator;
 import org.cyclonedx.gradle.model.SbomComponent;
 import org.cyclonedx.gradle.model.SbomComponentId;
 import org.cyclonedx.gradle.model.SbomGraph;
+import org.cyclonedx.gradle.model.SbomMetaData;
 import org.cyclonedx.gradle.model.SchemaVersion;
 import org.cyclonedx.gradle.model.SchemaVersionMapper;
+import org.cyclonedx.gradle.utils.ComponentFileUtils;
 import org.cyclonedx.gradle.utils.CyclonedxUtils;
 import org.cyclonedx.gradle.utils.DependencyUtils;
 import org.cyclonedx.gradle.utils.EnvironmentUtils;
@@ -57,10 +60,12 @@ import org.cyclonedx.model.ExternalReference;
 import org.cyclonedx.model.Hash;
 import org.cyclonedx.model.LicenseChoice;
 import org.cyclonedx.model.Metadata;
+import org.cyclonedx.model.OrganizationalContact;
 import org.cyclonedx.model.OrganizationalEntity;
 import org.cyclonedx.model.Property;
 import org.cyclonedx.model.Tool;
 import org.cyclonedx.model.metadata.ToolInformation;
+import org.cyclonedx.model.organization.PostalAddress;
 import org.cyclonedx.util.BomUtils;
 import org.gradle.api.GradleException;
 import org.gradle.api.logging.Logger;
@@ -113,6 +118,13 @@ class SbomBuilder<T extends BaseCyclonedxTask> {
      */
     Bom buildBom(final SbomGraph graph) {
         LOGGER.info("{} Creating BOM", LOG_PREFIX);
+        if (task.getIncludeBsiFields().get() && !schemaVersion.usesManufacturer()) {
+            LOGGER.warn(
+                    "{} includeBsiFields is set, but CycloneDX {} has no component manufacturer, so the component"
+                            + " creators are left out of the document; use schema 1.6 or later to write them",
+                    LOG_PREFIX,
+                    version.getVersionString());
+        }
         final Set<Dependency> dependencies = new TreeSet<>(new DependencyComparator());
         final Set<Component> components = new TreeSet<>(new ComponentComparator());
 
@@ -170,13 +182,12 @@ class SbomBuilder<T extends BaseCyclonedxTask> {
             metadata.setLicenses(task.getLicenseChoice().get());
         }
 
-        if (task.getOrganizationalEntity().isPresent()
-                && !new OrganizationalEntity()
-                        .equals(task.getOrganizationalEntity().get())) {
+        final OrganizationalEntity organizationalEntity = configuredOrganizationalEntity();
+        if (organizationalEntity != null) {
             if (schemaVersion.usesManufacturer()) {
-                metadata.setManufacturer(task.getOrganizationalEntity().get());
+                metadata.setManufacturer(organizationalEntity);
             } else {
-                metadata.setManufacture(task.getOrganizationalEntity().get());
+                metadata.setManufacture(organizationalEntity);
             }
         }
 
@@ -244,6 +255,15 @@ class SbomBuilder<T extends BaseCyclonedxTask> {
             throws MalformedPackageURLException {
         final Component component = toComponent(rootComponent, null, resolveProjectType());
         component.setProperties(null);
+        if (task.getIncludeBsiFields().get()) {
+            // read once: the default looks the jar task up on every read
+            final String componentFileName = task.getComponentFileName().getOrNull();
+            if (componentFileName != null) {
+                component.setProperties(ComponentFileUtils.describe(componentFileName));
+            }
+            final OrganizationalEntity organizationalEntity = configuredOrganizationalEntity();
+            component.setManufacturer(organizationalEntity != null ? withoutBomRefs(organizationalEntity) : null);
+        }
         component.setGroup(task.getComponentGroup().get());
         component.setName(task.getComponentName().get());
         component.setVersion(task.getComponentVersion().get());
@@ -360,7 +380,81 @@ class SbomBuilder<T extends BaseCyclonedxTask> {
             resultComponent.setHashes(calculateHashes(artifactFile));
         }
 
+        if (task.getIncludeBsiFields().get()) {
+            if (artifactFile != null) {
+                resultComponent.getProperties().addAll(ComponentFileUtils.describe(artifactFile));
+            }
+            resultComponent.setManufacturer(creatorOf(component));
+        }
+
         return resultComponent;
+    }
+
+    /**
+     * The Component Creator of a resolved module as BSI TR-03183-2 asks for it (ADR 0014): the organization URL its own
+     * POM declares, else the scm URL it declares, with the organization's name when it declares one. What the POM
+     * inherits is left out, since a parent can belong to someone else, although the {@code website} and {@code vcs}
+     * references take it. Null when the POM declares neither URL, and for a project, which has no POM: the
+     * organizational entity the task configures names the main component only, so that it never reaches code of
+     * another build or organization.
+     */
+    private static @Nullable OrganizationalEntity creatorOf(final SbomComponent component) {
+        final SbomMetaData metaData = component.getSbomMetaData().orElse(null);
+        final ComponentCreator declared = metaData != null ? metaData.getCreator() : null;
+        if (declared == null) {
+            return null;
+        }
+        final OrganizationalEntity creator = new OrganizationalEntity();
+        creator.setName(declared.getName());
+        creator.setUrls(Collections.singletonList(declared.getUrl()));
+        return creator;
+    }
+
+    /** The organizational entity the task configures, or null when none is set or it is empty. */
+    private @Nullable OrganizationalEntity configuredOrganizationalEntity() {
+        if (!task.getOrganizationalEntity().isPresent()) {
+            return null;
+        }
+        final OrganizationalEntity entity = task.getOrganizationalEntity().get();
+        return new OrganizationalEntity().equals(entity) ? null : entity;
+    }
+
+    /**
+     * A copy of the entity without the bom-refs that it, its address and its contacts may carry. The configured entity
+     * is written as {@code metadata.manufacturer} as well, and a bom-ref must be unique in the document. Core offers no
+     * copy, so every field is copied here; a test fails when Core adds one.
+     */
+    static OrganizationalEntity withoutBomRefs(final OrganizationalEntity entity) {
+        final OrganizationalEntity copy = new OrganizationalEntity();
+        copy.setName(entity.getName());
+        final List<String> urls = entity.getUrls();
+        if (urls != null) {
+            copy.setUrls(new ArrayList<>(urls));
+        }
+        final PostalAddress address = entity.getAddress();
+        if (address != null) {
+            final PostalAddress addressCopy = new PostalAddress();
+            addressCopy.setCountry(address.getCountry());
+            addressCopy.setRegion(address.getRegion());
+            addressCopy.setLocality(address.getLocality());
+            addressCopy.setPostOfficeBoxNumber(address.getPostOfficeBoxNumber());
+            addressCopy.setPostalCode(address.getPostalCode());
+            addressCopy.setStreetAddress(address.getStreetAddress());
+            copy.setAddress(addressCopy);
+        }
+        final List<OrganizationalContact> contacts = entity.getContacts();
+        if (contacts != null) {
+            final List<OrganizationalContact> contactCopies = new ArrayList<>();
+            for (final OrganizationalContact contact : contacts) {
+                final OrganizationalContact contactCopy = new OrganizationalContact();
+                contactCopy.setName(contact.getName());
+                contactCopy.setEmail(contact.getEmail());
+                contactCopy.setPhone(contact.getPhone());
+                contactCopies.add(contactCopy);
+            }
+            copy.setContacts(contactCopies);
+        }
+        return copy;
     }
 
     private List<Property> buildProperties(final SbomComponent component) {
