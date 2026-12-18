@@ -19,6 +19,7 @@
 package org.cyclonedx.gradle.model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -67,6 +68,26 @@ class SbomGraphMetadataEnrichmentTest {
         assertNotEquals(
                 enrichment(metaData("Acme", null), Collections.emptyList(), null),
                 enrichment(metaData("Acme", ""), Collections.emptyList(), null));
+    }
+
+    @Test
+    void theCreatorThePomDeclaresIsPartOfTheLine() {
+        SbomMetaData without = metaData("Acme", null);
+        SbomMetaData withCreator = metaData("Acme", null);
+        withCreator.setCreator(new ComponentCreator("Acme", "https://acme.example"));
+        SbomMetaData withOtherCreator = metaData("Acme", null);
+        withOtherCreator.setCreator(new ComponentCreator("Acme", "https://git.acme.example"));
+
+        String line = enrichment(withCreator, Collections.emptyList(), null);
+        assertNotEquals(enrichment(without, Collections.emptyList(), null), line);
+        assertNotEquals(enrichment(withOtherCreator, Collections.emptyList(), null), line);
+    }
+
+    @Test
+    void aComponentWithoutACreatorWritesTheLineItWroteBefore() {
+        // a build without BSI fields reads no creator, and keeps its cache key
+        assertFalse(enrichment(metaData("Acme", "Legacy"), Collections.emptyList(), null)
+                .contains("creator."));
     }
 
     @Test

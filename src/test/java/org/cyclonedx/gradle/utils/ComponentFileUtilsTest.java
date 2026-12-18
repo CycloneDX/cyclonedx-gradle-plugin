@@ -20,14 +20,17 @@ package org.cyclonedx.gradle.utils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.cyclonedx.model.Property;
@@ -44,11 +47,53 @@ class ComponentFileUtilsTest {
     void javaArchivesWithCodeAreExecutableStructuredArchives() throws IOException {
         assertJavaArchive("lib-1.0.jar", "executable", "META-INF/MANIFEST.MF", "com/example/Lib.class");
         assertJavaArchive("LIB-1.0.JAR", "executable", "com/example/Lib.class");
-        assertJavaArchive("app-1.0.war", "executable", "WEB-INF/lib/lib-1.0.jar");
-        assertJavaArchive("app-1.0.ear", "executable", "app-1.0.war");
-        assertJavaArchive("lib-1.0.aar", "executable", "classes.jar");
         assertJavaArchive("native-1.0.jar", "executable", "META-INF/native/libnative.so");
         assertJavaArchive("native-1.0-osx.jar", "executable", "META-INF/native/libnative.jnilib");
+    }
+
+    @Test
+    void javaArchivesWithCodeInANestedJavaArchiveAreExecutable() throws IOException {
+        final byte[] lib = zip(entry("META-INF/MANIFEST.MF"), entry("com/example/Lib.class"));
+        assertNestedJavaArchive("app-1.0.war", "executable", entry("WEB-INF/lib/lib-1.0.jar", lib));
+        assertNestedJavaArchive("lib-1.0.aar", "executable", entry("AndroidManifest.xml"), entry("classes.jar", lib));
+        assertNestedJavaArchive(
+                "app-1.0.ear", "executable", entry("app-1.0.war", zip(entry("WEB-INF/lib/lib-1.0.jar", lib))));
+        assertNestedJavaArchive(
+                "app-2.0.war",
+                "executable",
+                entry("WEB-INF/lib/broken-1.0.jar", "not a zip file".getBytes(StandardCharsets.UTF_8)),
+                entry("WEB-INF/lib/lib-1.0.jar", lib));
+    }
+
+    @Test
+    void aNestedJavaArchiveThatCannotBeReadDoesNotHideTheOnesNextToIt() throws IOException {
+        final byte[] lib = zip(entry("com/example/Lib.class"));
+        // random bytes do not compress, so cutting the archive in half cuts into the data of its entry
+        final byte[] data = new byte[64 * 1024];
+        new Random(42).nextBytes(data);
+        final byte[] whole = zip(entry("config/data.properties", data));
+        final byte[] truncated = Arrays.copyOf(whole, whole.length / 2);
+        final byte[] war = zip(entry("WEB-INF/lib/a-broken-1.0.jar", truncated), entry("WEB-INF/lib/lib-1.0.jar", lib));
+
+        assertNestedJavaArchive("app-1.0.ear", "executable", entry("app-1.0.war", war));
+    }
+
+    @Test
+    void javaArchivesWithoutCodeInTheirNestedJavaArchivesGetNoExecutableFlag() throws IOException {
+        final byte[] resources = zip(entry("META-INF/MANIFEST.MF"), entry("config/app.properties"));
+        assertNestedJavaArchive("resources-1.0.war", null, entry("WEB-INF/lib/resources-1.0.jar", resources));
+        assertNestedJavaArchive("resources-1.0.aar", null, entry("AndroidManifest.xml"), entry("classes.jar", zip()));
+        assertNestedJavaArchive(
+                "broken-1.0.war",
+                null,
+                entry("WEB-INF/lib/broken-1.0.jar", "not a zip file".getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void javaArchivesNestedDeeperThanAnEarHoldingAWarHoldingAJarAreNotRead() throws IOException {
+        final byte[] tooDeep = zip(entry("inner-1.0.jar", zip(entry("com/example/Lib.class"))));
+        assertNestedJavaArchive(
+                "deep-1.0.ear", null, entry("app-1.0.war", zip(entry("WEB-INF/lib/lib-1.0.jar", tooDeep))));
     }
 
     @Test
@@ -146,6 +191,45 @@ class ComponentFileUtilsTest {
         }
 
         assertJavaArchiveFlags(file, executable);
+    }
+
+    private void assertNestedJavaArchive(final String name, final @Nullable String executable, final Entry... entries)
+            throws IOException {
+        final File file = tempDir.resolve(name).toFile();
+        Files.write(file.toPath(), zip(entries));
+
+        assertJavaArchiveFlags(file, executable);
+    }
+
+    private static Entry entry(final String name) {
+        return new Entry(name, new byte[0]);
+    }
+
+    private static Entry entry(final String name, final byte[] content) {
+        return new Entry(name, content);
+    }
+
+    private static byte[] zip(final Entry... entries) throws IOException {
+        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            for (final Entry entry : entries) {
+                zip.putNextEntry(new ZipEntry(entry.name));
+                zip.write(entry.content);
+                zip.closeEntry();
+            }
+        }
+        return bytes.toByteArray();
+    }
+
+    private static final class Entry {
+
+        private final String name;
+        private final byte[] content;
+
+        private Entry(final String name, final byte[] content) {
+            this.name = name;
+            this.content = content;
+        }
     }
 
     private static void assertJavaArchiveFlags(final File file, final @Nullable String executable) {

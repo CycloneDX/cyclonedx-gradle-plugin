@@ -570,23 +570,26 @@ With the switch on, each component with a resolved file carries the properties o
 | any other file | only `bsi:component:filename` is written | | |
 
 `bsi:component:filename` is always the name of the resolved file, the one the component's hashes are computed from. A
-Java archive contains code when it holds a class file, a nested Java archive or a shared library. Finding none does not
-make it `non-executable`, since code also comes as scripts and other forms the plugin does not look for, so an archive
-of resources or metadata gets no `bsi:component:executable`. A flag is written only when it can be established; a format
-outside the table gets no flag rather than a guess. A BOM import has no file, and neither has a project of the build
-inside another project's Direct SBOM, since its archive is not resolved there. The main component is described from
-`componentFileName`, which defaults to the `jar` task's archive file name on `cyclonedxDirectBom` when that task is
-enabled; a build that ships another archive, such as a Spring Boot `bootJar` or a shadow jar, and the Aggregate SBOM,
-set it themselves. The task does not read that file, so a Java archive named there gets no `bsi:component:executable`.
+Java archive contains code when it holds a class file or a shared library, itself or in a Java archive nested in it, as
+deep as a jar in a WAR in an EAR; the nested archives are read only when the archive's own entries hold no code. Finding
+none does not make it `non-executable`, since code also comes as scripts and other forms the plugin does not look for,
+so an archive of resources or metadata gets no `bsi:component:executable`. A flag is written only when it can be
+established; a format outside the table gets no flag rather than a guess. A BOM import has no file, and neither has a
+project of the build inside another project's Direct SBOM, since its archive is not resolved there. The main component
+is described from `componentFileName`, which defaults to the `jar` task's archive file name on `cyclonedxDirectBom` when
+that task is enabled; a build that ships another archive, such as a Spring Boot `bootJar` or a shadow jar, and the
+Aggregate SBOM, set it themselves. The task does not read that file, so a Java archive named there gets no
+`bsi:component:executable`.
 
 Each component's creator is written as `manufacturer`, a field of CycloneDX 1.6 or later; with an older schema the task
-logs a warning and writes the properties alone. A resolved module gets the URL of the `<organization>` its POM declares
-or inherits, or of its `<scm>` when there is no organization URL, together with the organization's name. The main
-component gets `organizationalEntity`, which then appears both as `metadata.manufacturer` and as
-`metadata.component.manufacturer`, the latter without bom-refs, since a bom-ref must be unique in the document. A module
-whose POM names neither URL gets no creator, and neither does a project of the build inside another project's Direct
-SBOM, so that the entity never names the creator of code from an included build; in the Aggregate SBOM, each project
-whose Direct SBOM is aggregated carries the entity its own task configures.
+logs a warning and writes the properties alone. A resolved module gets the URL of the `<organization>` its own POM
+declares, or of the `<scm>` it declares when there is no organization URL, together with the organization's name it
+declares. What a module inherits from its parent is left out, since the parent can belong to someone else, although its
+`website` and `vcs` references keep it. The main component gets `organizationalEntity`, which then appears both as
+`metadata.manufacturer` and as `metadata.component.manufacturer`, the latter without bom-refs, since a bom-ref must be
+unique in the document. A module whose own POM declares neither URL gets no creator, and neither does a project of the
+build inside another project's Direct SBOM, so that the entity never names the creator of code from an included build;
+in the Aggregate SBOM, each project whose Direct SBOM is aggregated carries the entity its own task configures.
 
 Set the switch on every task: the Aggregate SBOM copies components from the Direct SBOMs, so a subproject's components
 carry the fields only when its own `cyclonedxDirectBom` wrote them. The decisions behind the mapping are recorded in

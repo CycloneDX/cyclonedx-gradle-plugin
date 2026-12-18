@@ -3,6 +3,7 @@ package org.cyclonedx.gradle
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.cyclonedx.model.Bom
 import org.cyclonedx.model.Component
+import org.cyclonedx.model.ExternalReference
 import org.gradle.api.JavaVersion
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
@@ -100,6 +101,54 @@ class BsiFieldsSpec extends Specification {
         and: "a POM declaring neither gets no creator"
         component(bom, "componentc").manufacturer == null
         component(bom, "componenth").manufacturer == null
+
+        where:
+        javaVersion = JavaVersion.current()
+    }
+
+    def "names the creator of a resolved module only from what its own POM declares"() {
+        given:
+        String localRepoUri = TestUtils.duplicateRepo("inherited-metadata")
+        File testDir = TestUtils.createFromString("""
+            plugins {
+                id 'org.cyclonedx.bom'
+                id 'java'
+            }
+            repositories {
+                maven {
+                    url '$localRepoUri'
+                }
+            }
+            group = 'com.example'
+            version = '1.0.0'
+            dependencies {
+                implementation 'com.test:inheriting-child:1.0.0'
+                implementation 'com.test:declaring-child:1.0.0'
+                implementation 'com.test:embedded-scm-child:1.0.0'
+            }
+            tasks.cyclonedxDirectBom {
+                includeBsiFields = true
+            }
+            """, "rootProject.name = 'bsi-fields'")
+
+        when:
+        def result = runDirect(testDir)
+
+        then: "a module declaring its organization is created by it"
+        result.task(":cyclonedxDirectBom").outcome == TaskOutcome.SUCCESS
+        Bom bom = parseDirect(testDir)
+        component(bom, "declaring-child").manufacturer.name == "Declaring Org"
+        component(bom, "declaring-child").manufacturer.urls == ["https://declaring.example.org"]
+
+        and: "a module inheriting its organization and scm from its parent gets no creator, though its references keep them"
+        Component inheriting = component(bom, "inheriting-child")
+        inheriting.manufacturer == null
+        inheriting.externalReferences.find { it.type == ExternalReference.Type.WEBSITE }.url == "https://example.org"
+        inheriting.externalReferences.find { it.type == ExternalReference.Type.VCS }.url ==
+            "https://git.example.org/project/inheriting-child"
+
+        and: "a module whose POM in the repository inherits its scm, but whose POM in its jar declares one, is created there"
+        component(bom, "embedded-scm-child").manufacturer.urls == ["https://git.example.org/embedded"]
 
         where:
         javaVersion = JavaVersion.current()

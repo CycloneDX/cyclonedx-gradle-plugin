@@ -30,6 +30,7 @@ import org.apache.maven.model.Model;
 import org.apache.maven.model.Parent;
 import org.apache.maven.model.building.ModelBuildingResult;
 import org.apache.maven.project.MavenProject;
+import org.cyclonedx.gradle.model.ComponentCreator;
 import org.cyclonedx.gradle.model.UnresolvedMetadata;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.component.ComponentIdentifier;
@@ -116,8 +117,9 @@ class MavenProjectLookup {
         }
         // The Effective POM holds what the component inherits along with what it declares, with Maven's
         // inheritance rules applied and its properties interpolated. A module whose organization, scm or
-        // licenses live in its parent is described by it, not by its own POM
-        return MavenMetadata.of(new MavenProject(descriptiveSections(built)));
+        // licenses live in its parent is described by it, not by its own POM, except for its creator
+        final ComponentCreator creator = MavenHelper.declaredCreator(built.getRawModel(), built.getEffectiveModel());
+        return MavenMetadata.of(new MavenProject(descriptiveSections(built)), creator);
     }
 
     /**
@@ -141,7 +143,10 @@ class MavenProjectLookup {
                 LOG_PREFIX,
                 result.getId(),
                 err);
-        return MavenMetadata.incomplete(mavenProject, unresolvedModel(mavenProject, err));
+        return MavenMetadata.incomplete(
+                mavenProject,
+                unresolvedModel(mavenProject, err),
+                MavenHelper.declaredCreator(mavenProject.getModel(), mavenProject.getModel()));
     }
 
     /**

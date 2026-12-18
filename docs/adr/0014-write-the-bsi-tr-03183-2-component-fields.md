@@ -14,15 +14,21 @@ file and reads the POM of every module, but wrote none of these, so builds that 
 |---|---|---|
 | file name | `bsi:component:filename` | the resolved file's name; for the main component, `componentFileName` |
 | executable, archive, structured | `bsi:component:executable`, `bsi:component:archive`, `bsi:component:structured`, values from the BSI property taxonomy | by format: a Java archive (`.jar`, `.war`, `.ear`, `.aar`) is a structured archive, and executable when it contains code; a general archive (`.zip`, `.tar`, `.tar.gz`, `.tgz`, `.7z`) is a non-executable structured archive; a shared library (`.so`, `.dll`, `.dylib`, `.jnilib`) is executable, no archive and unstructured; any other file gets no flags |
-| creator | `manufacturer`, CycloneDX 1.6 or later | for a resolved module, the organization URL its POM declares or inherits, else its scm URL, with the organization's name; for the main component, `organizationalEntity`, without the bom-refs that `metadata.manufacturer` keeps |
+| creator | `manufacturer`, CycloneDX 1.6 or later | for a resolved module, the organization URL its own POM declares, else the scm URL it declares, with the organization's name it declares; for the main component, `organizationalEntity`, without the bom-refs that `metadata.manufacturer` keeps |
 
 Whether a Java archive contains code is read from its list of entries: a class file other than `module-info.class` or
-`package-info.class`, a nested Java archive, or a shared library makes it executable, since section 3.2.6 counts any
-file whose code a runtime system executes. Finding none leaves the flag out, because code also comes as scripts and
-other forms the plugin does not look for. The main component's archive is known by name only, so it gets no executable
-flag. A project of the build gets no creator in another project's **Direct SBOM**; for a **Contributing Project**, the
-**Aggregate SBOM** replaces that entry with the project's own main component, which carries the entity its own task
-configures.
+`package-info.class`, or a shared library, makes it executable, since section 3.2.6 counts any file whose code a runtime
+system executes. When its own entries hold none, the Java archives nested in it are read entry by entry, as deep as an
+EAR holding a WAR holding a jar. Finding none leaves the flag out, because code also comes as scripts and other forms
+the plugin does not look for. The main component's archive is known by name only, so it gets no executable flag.
+
+A module's creator is taken only from what its own POM declares, the POM embedded in its artifact first, the order its
+references are read in, else the POM in the repository. A url that is no web address, such as N/A or one left with a
+placeholder, names no creator. Its `website` and `vcs` references keep what it inherits, which answers where its site
+and repository are, but a parent can belong to someone else: many libraries extend `org.sonatype.oss:oss-parent`, whose
+scm would name Sonatype as their creator. A project of the build gets no creator in another project's **Direct SBOM**;
+for a **Contributing Project**, the **Aggregate SBOM** replaces that entry with the project's own main component, which
+carries the entity its own task configures.
 
 ## Considered options
 
@@ -30,6 +36,10 @@ configures.
   for it.
 - **`non-executable` when no code is found.** Wrong for a webjar of scripts or a WAR of JSPs, unless the plugin knew
   every form code takes.
+- **A nested Java archive as code without reading it.** Cheaper, but a WAR bundling only resource jars would be
+  called executable.
+- **The organization and scm a module inherits as its creator.** Right where the parent is the same organization's, as
+  in most Apache modules, but wrong where it is not, and the POM does not say which.
 - **The organizational entity for every project of the build.** An included build is a project too, so the entity
   would name the creator of third-party code built from source, and a sibling project of another organization.
 - **Defaults for a flag that cannot be established.** The taxonomy wants each flag once per component, which a default
@@ -48,7 +58,11 @@ configures.
   version ([ADR 0004](0004-version-the-sbom-output-contract-with-the-plugin.md)). With the switch on, the property
   names, their values, the format table and the sources of the creator are part of the contract: adding a format, a
   form of code or a fallback is additive, changing what an existing one produces is a major.
-- No new file input: the resolved files are already inputs, contents included.
-- A nested Java archive counts as code without being opened, so a WAR bundling only resource jars is called executable.
+- No new file input: the resolved files are already inputs, contents included. With the switch on, the declared
+  creator joins the metadata declared as an input ([ADR 0010](0010-declare-sbom-evidence-as-task-inputs.md)); without
+  it, the creator is left out of the metadata, and the cache key stays what it was.
+- A Java archive with code of its own costs a read of its list of entries; one without is read through its nested
+  archives, which costs about one decompression of them. Code nested deeper than a jar in a WAR in an EAR is not found.
 - A consumer checking the taxonomy's cardinality sees a flag missing where it was not established, and a creator missing
-  where the POM names neither an organization URL nor an scm URL, or for a project outside the aggregated ones.
+  where the module's own POM declares neither an organization URL nor an scm URL, or for a project outside the
+  aggregated ones.

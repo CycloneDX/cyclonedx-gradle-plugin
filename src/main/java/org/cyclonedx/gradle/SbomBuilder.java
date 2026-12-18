@@ -38,6 +38,7 @@ import java.util.UUID;
 import org.cyclonedx.Format;
 import org.cyclonedx.Version;
 import org.cyclonedx.gradle.model.ComponentComparator;
+import org.cyclonedx.gradle.model.ComponentCreator;
 import org.cyclonedx.gradle.model.DependencyComparator;
 import org.cyclonedx.gradle.model.SbomComponent;
 import org.cyclonedx.gradle.model.SbomComponentId;
@@ -389,35 +390,23 @@ class SbomBuilder<T extends BaseCyclonedxTask> {
     }
 
     /**
-     * The Component Creator of a resolved module as BSI TR-03183-2 asks for it (ADR 0014): the organization URL its POM
-     * declares or inherits, else its scm URL, with the organization's name when there is one. Both URLs are already on
-     * the component as the {@code website} and {@code vcs} references. Null when nothing names the creator, and for a
-     * project, which has no POM: the organizational entity the task configures names the main component only, so that
-     * it never reaches code of another build or organization.
+     * The Component Creator of a resolved module as BSI TR-03183-2 asks for it (ADR 0014): the organization URL its own
+     * POM declares, else the scm URL it declares, with the organization's name when it declares one. What the POM
+     * inherits is left out, since a parent can belong to someone else, although the {@code website} and {@code vcs}
+     * references take it. Null when the POM declares neither URL, and for a project, which has no POM: the
+     * organizational entity the task configures names the main component only, so that it never reaches code of
+     * another build or organization.
      */
-    private @Nullable OrganizationalEntity creatorOf(final SbomComponent component) {
+    private static @Nullable OrganizationalEntity creatorOf(final SbomComponent component) {
         final SbomMetaData metaData = component.getSbomMetaData().orElse(null);
-        if (metaData == null) {
-            return null;
-        }
-        final String url = referenceUrl(metaData, ExternalReference.Type.WEBSITE);
-        final String creatorUrl = url != null ? url : referenceUrl(metaData, ExternalReference.Type.VCS);
-        if (creatorUrl == null) {
+        final ComponentCreator declared = metaData != null ? metaData.getCreator() : null;
+        if (declared == null) {
             return null;
         }
         final OrganizationalEntity creator = new OrganizationalEntity();
-        creator.setName(metaData.getPublisher());
-        creator.setUrls(Collections.singletonList(creatorUrl));
+        creator.setName(declared.getName());
+        creator.setUrls(Collections.singletonList(declared.getUrl()));
         return creator;
-    }
-
-    private static @Nullable String referenceUrl(final SbomMetaData metaData, final ExternalReference.Type type) {
-        return metaData.getExternalReferences().stream()
-                .filter(reference -> type.equals(reference.getType()))
-                .map(ExternalReference::getUrl)
-                .filter(url -> url != null && !url.isEmpty())
-                .findFirst()
-                .orElse(null);
     }
 
     /** The organizational entity the task configures, or null when none is set or it is empty. */

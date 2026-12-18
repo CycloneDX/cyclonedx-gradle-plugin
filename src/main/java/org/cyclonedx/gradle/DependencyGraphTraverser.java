@@ -33,6 +33,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.apache.maven.model.License;
 import org.apache.maven.project.MavenProject;
+import org.cyclonedx.gradle.model.ComponentCreator;
 import org.cyclonedx.gradle.model.ConfigurationScope;
 import org.cyclonedx.gradle.model.SbomComponent;
 import org.cyclonedx.gradle.model.SbomComponentId;
@@ -59,6 +60,7 @@ class DependencyGraphTraverser {
     private final Map<ComponentIdentifier, File> resolvedArtifacts;
     private final MavenProjectLookup mavenLookup;
     private final boolean includeMetaData;
+    private final boolean includeBsiFields;
     private final MavenHelper mavenHelper;
 
     DependencyGraphTraverser(
@@ -68,6 +70,7 @@ class DependencyGraphTraverser {
         this.resolvedArtifacts = resolvedArtifacts;
         this.mavenLookup = mavenLookup;
         this.includeMetaData = task.getIncludeMetadataResolution().get();
+        this.includeBsiFields = task.getIncludeBsiFields().get();
         this.mavenHelper = new MavenHelper(task.getIncludeLicenseText().get(), mavenLookup::recordPomFile);
     }
 
@@ -143,7 +146,7 @@ class DependencyGraphTraverser {
         if (includeMetaData && node.id instanceof ModuleComponentIdentifier) {
             LOGGER.debug("{}: Including meta data for node {}", LOG_PREFIX, node.id);
             final Component component = new Component();
-            extractMetaDataFromArtifactPom(artifactFile, component, node.getResult());
+            final MavenProject embeddedPom = extractMetaDataFromArtifactPom(artifactFile, component, node.getResult());
             final MavenMetadata metadata = mavenLookup.lookup(node.getResult());
             final MavenProject mavenProject = metadata.getProject();
             if (mavenProject != null) {
@@ -152,6 +155,10 @@ class DependencyGraphTraverser {
             }
             unresolvedMetadata = metadata.getUnresolved();
             metaData = SbomMetaData.fromComponent(component);
+            if (includeBsiFields) {
+                // only read with the switch on, so that it does not change the cache key of a build without it
+                metaData.setCreator(declaredCreator(metadata, embeddedPom));
+            }
         }
 
         return new SbomComponent.Builder()
@@ -165,10 +172,11 @@ class DependencyGraphTraverser {
                 .build();
     }
 
-    private void extractMetaDataFromArtifactPom(
+    /** Adds what the POM embedded in the artifact declares and inherits, and returns that POM, or null without one. */
+    private @Nullable MavenProject extractMetaDataFromArtifactPom(
             @Nullable final File artifactFile, final Component component, final ResolvedComponentResult result) {
         if (artifactFile == null || result.getModuleVersion() == null) {
-            return;
+            return null;
         }
 
         final MavenProject mavenProject = mavenHelper.extractPom(artifactFile, result.getModuleVersion());
@@ -176,6 +184,25 @@ class DependencyGraphTraverser {
             LOGGER.debug("{} Parse artifact pom file of component {}", LOG_PREFIX, result.getId());
             mavenHelper.getClosestMetadata(artifactFile, mavenProject, component, result.getModuleVersion());
         }
+        return mavenProject;
+    }
+
+    /**
+     * The creator the module's own POM declares (ADR 0014), from the POM embedded in its artifact first, the order its
+     * references are read in, so that its creator and its {@code vcs} reference come from the same POM. That POM is
+     * read as written, so a value left with a placeholder names no creator there, and the POM in the repository, whose
+     * values are interpolated, is read instead.
+     */
+    static @Nullable ComponentCreator declaredCreator(
+            final MavenMetadata metadata, @Nullable final MavenProject embeddedPom) {
+        if (embeddedPom != null) {
+            final ComponentCreator creator =
+                    MavenHelper.declaredCreator(embeddedPom.getModel(), embeddedPom.getModel());
+            if (creator != null) {
+                return creator;
+            }
+        }
+        return metadata.getCreator();
     }
 
     private Set<SbomComponentId> getSbomDependencies(final Set<GraphNode> dependencyNodes) {

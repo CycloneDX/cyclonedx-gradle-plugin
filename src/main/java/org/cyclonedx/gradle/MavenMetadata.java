@@ -19,6 +19,7 @@
 package org.cyclonedx.gradle;
 
 import org.apache.maven.project.MavenProject;
+import org.cyclonedx.gradle.model.ComponentCreator;
 import org.cyclonedx.gradle.model.UnresolvedMetadata;
 import org.jspecify.annotations.Nullable;
 
@@ -34,22 +35,30 @@ final class MavenMetadata {
 
     @Nullable private final UnresolvedMetadata unresolved;
 
-    private MavenMetadata(@Nullable final MavenProject project, @Nullable final UnresolvedMetadata unresolved) {
+    /** The creator the component's own POM declares, which the project, holding what it inherits, cannot tell. */
+    @Nullable private final ComponentCreator creator;
+
+    private MavenMetadata(
+            @Nullable final MavenProject project,
+            @Nullable final UnresolvedMetadata unresolved,
+            @Nullable final ComponentCreator creator) {
         this.project = project;
         this.unresolved = unresolved;
+        this.creator = creator;
     }
 
-    static MavenMetadata of(final MavenProject project) {
-        return new MavenMetadata(project, null);
+    static MavenMetadata of(final MavenProject project, @Nullable final ComponentCreator creator) {
+        return new MavenMetadata(project, null, creator);
     }
 
     static MavenMetadata unresolved(final UnresolvedMetadata unresolved) {
-        return new MavenMetadata(null, unresolved);
+        return new MavenMetadata(null, unresolved, null);
     }
 
     /** What was read, along with why it is not the whole story. */
-    static MavenMetadata incomplete(final MavenProject project, final UnresolvedMetadata unresolved) {
-        return new MavenMetadata(project, unresolved);
+    static MavenMetadata incomplete(
+            final MavenProject project, final UnresolvedMetadata unresolved, @Nullable final ComponentCreator creator) {
+        return new MavenMetadata(project, unresolved, creator);
     }
 
     @Nullable MavenProject getProject() {
@@ -58,5 +67,9 @@ final class MavenMetadata {
 
     @Nullable UnresolvedMetadata getUnresolved() {
         return unresolved;
+    }
+
+    @Nullable ComponentCreator getCreator() {
+        return creator;
     }
 }

@@ -103,9 +103,9 @@ _Avoid_: artifact (unqualified), deployable, binary
 
 **Component Creator**:
 The organization that created and maintains a component, identified by a URL or an email address as BSI TR-03183-2
-asks. For a resolved module it is read from what its POM declares or inherits, the organization first and the source
-repository as fallback; the main component has the organizational entity its task configures. A project has none in
-another project's **Direct SBOM**.
+asks. For a resolved module it is read from what its own POM declares, not what it inherits, the organization first
+and the source repository as fallback; the main component has the organizational entity its task configures. A project
+has none in another project's **Direct SBOM**.
 _Avoid_: publisher, supplier, author, vendor
 
 ## Flagged ambiguities
