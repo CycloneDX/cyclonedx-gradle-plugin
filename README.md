@@ -564,22 +564,22 @@ With the switch on, each component with a resolved file carries the properties o
 
 | File | `bsi:component:executable` | `bsi:component:archive` | `bsi:component:structured` |
 |------|----------------------------|-------------------------|----------------------------|
-| `.jar`, `.war`, `.ear`, `.aar` | `executable` when it contains code, otherwise not written | `archive` | `structured` |
+| `.jar`, `.war`, `.ear`, `.aar` | `executable` when its own entries hold code, otherwise not written | `archive` | `structured` |
 | `.zip`, `.tar`, `.tar.gz`, `.tgz`, `.7z` | `non-executable` | `archive` | `structured` |
 | `.so`, `.dll`, `.dylib`, `.jnilib` | `executable` | `no archive` | `unstructured` |
 | any other file | only `bsi:component:filename` is written | | |
 
 `bsi:component:filename` is always the name of the resolved file, the one the component's hashes are computed from. A
-Java archive contains code when it holds a class file or a shared library, itself or in a Java archive nested in it, as
-deep as a jar in a WAR in an EAR; the nested archives are read only when the archive's own entries hold no code. Finding
-none does not make it `non-executable`, since code also comes as scripts and other forms the plugin does not look for,
-so an archive of resources or metadata gets no `bsi:component:executable`. A flag is written only when it can be
-established; a format outside the table gets no flag rather than a guess. A BOM import has no file, and neither has a
-project of the build inside another project's Direct SBOM, since its archive is not resolved there. The main component
-is described from `componentFileName`, which defaults to the `jar` task's archive file name on `cyclonedxDirectBom` when
-that task is enabled; a build that ships another archive, such as a Spring Boot `bootJar` or a shadow jar, and the
-Aggregate SBOM, set it themselves. The task does not read that file, so a Java archive named there gets no
-`bsi:component:executable`.
+Java archive contains code when its own entries hold a class file or a shared library. Only its list of entries is read;
+the Java archives nested in it are not opened, so an AAR whose only code is its `classes.jar`, an EAR, and a WAR whose
+code is only in `WEB-INF/lib` get no `bsi:component:executable`. Finding none does not make it `non-executable`, since
+code also comes as scripts and other forms the plugin does not look for, so an archive of resources or metadata gets no
+`bsi:component:executable`. A flag is written only when it can be established; a format outside the table gets no flag
+rather than a guess. A BOM import has no file, and neither has a project of the build inside another project's Direct
+SBOM, since its archive is not resolved there. The main component is described from `componentFileName`, which defaults
+to the `jar` task's archive file name on `cyclonedxDirectBom` when that task is enabled; a build that ships another
+archive, such as a Spring Boot `bootJar` or a shadow jar, and the Aggregate SBOM, set it themselves. The task does not
+read that file, so a Java archive named there gets no `bsi:component:executable`.
 
 Each component's creator is written as `manufacturer`, a field of CycloneDX 1.6 or later; with an older schema the task
 logs a warning and writes the properties alone. A resolved module gets the URL of the `<organization>` its own POM

@@ -21,9 +21,7 @@ package org.cyclonedx.gradle.utils;
 import static org.cyclonedx.gradle.CyclonedxPlugin.LOG_PREFIX;
 
 import java.io.File;
-import java.io.FilterInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -32,7 +30,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
-import java.util.zip.ZipInputStream;
 import org.cyclonedx.model.Property;
 import org.gradle.api.logging.Logger;
 import org.gradle.api.logging.Logging;
@@ -54,7 +51,8 @@ public final class ComponentFileUtils {
 
     /**
      * Zip-format archives that the JVM, a servlet container or Android loads as a unit. Whether one is executable
-     * depends on what it contains: a jar may hold resources or metadata only, or code in a form not recognized here.
+     * depends on what it contains: a jar may hold resources or metadata only, code in a form not recognized here, or
+     * its code in the Java archives nested in it, which are not opened.
      */
     private static final List<String> JAVA_ARCHIVES = Arrays.asList(".jar", ".war", ".ear", ".aar");
 
@@ -78,9 +76,9 @@ public final class ComponentFileUtils {
     /**
      * The properties describing a resolved file: always its name, and the three flags where they can be established. A
      * format outside the table gets no flags rather than a default, since a wrong flag is worse than a missing one and
-     * the guideline omits what cannot be established (section 3.2.1). A Java archive is executable when it contains
-     * code (section 3.2.6), a class file or a shared library, itself or in a Java archive nested in it. Finding none
-     * establishes nothing, since code comes in more forms, such as scripts, so such an archive gets no executable flag.
+     * the guideline omits what cannot be established (section 3.2.1). A Java archive is executable when its own entries
+     * hold code (section 3.2.6), a class file or a shared library. Finding none establishes nothing, since code comes in
+     * more forms, such as scripts, and may sit in a nested archive, so such an archive gets no executable flag.
      *
      * @param file the resolved file of the component
      * @return the properties, the file name first
@@ -123,29 +121,18 @@ public final class ComponentFileUtils {
     }
 
     /**
-     * Whether the archive contains code, false as well when it cannot be read as a zip file. Its list of entries is
-     * read first, which costs less than hashing the file and settles an archive with code of its own. Only when that
-     * finds none are the Java archives nested in it read, as streams, which means decompressing them.
+     * Whether the archive's own entries hold code, false as well when it cannot be read as a zip file. Only its list of
+     * entries is read, which costs less than hashing the file. The Java archives nested in it are not opened: reading
+     * them means decompressing them, so an archive whose code sits only in them, such as an AAR, gets no flag.
      */
     private static boolean containsCode(final File archive) {
-        final List<ZipEntry> nestedArchives = new ArrayList<>();
         // ISO-8859-1 decodes any byte, so a name not written in UTF-8 neither fails the read nor hides the entries
         // around it, on every Java version. The suffixes compared are ASCII, and a name flagged as UTF-8 is still
         // read as UTF-8
         try (ZipFile zipFile = new ZipFile(archive, StandardCharsets.ISO_8859_1)) {
             final Enumeration<? extends ZipEntry> entries = zipFile.entries();
             while (entries.hasMoreElements()) {
-                final ZipEntry entry = entries.nextElement();
-                final String name = baseName(entry.getName());
-                if (isCode(name)) {
-                    return true;
-                }
-                if (isJavaArchive(name)) {
-                    nestedArchives.add(entry);
-                }
-            }
-            for (final ZipEntry nestedArchive : nestedArchives) {
-                if (nestedArchiveContainsCode(zipFile, nestedArchive, archive.getName())) {
+                if (isCode(baseName(entries.nextElement().getName()))) {
                     return true;
                 }
             }
@@ -161,71 +148,6 @@ public final class ComponentFileUtils {
         }
     }
 
-    /**
-     * Whether a Java archive nested in the archive contains code, false as well when it cannot be read. It is read as a
-     * stream, entry by entry in the order it holds them, and so is each Java archive nested in it, for code of its own:
-     * the nesting read ends at a jar in a WAR in an EAR. Reading stops at the first code found.
-     */
-    private static boolean nestedArchiveContainsCode(
-            final ZipFile zipFile, final ZipEntry nestedArchive, final String archiveName) {
-        final String location = nestedArchive.getName() + " in " + archiveName;
-        try (ZipInputStream nested = open(zipFile.getInputStream(nestedArchive))) {
-            for (ZipEntry entry = nested.getNextEntry(); entry != null; entry = nested.getNextEntry()) {
-                final String name = baseName(entry.getName());
-                if (isCode(name)
-                        || (isJavaArchive(name)
-                                && innerArchiveContainsCode(nested, entry.getName() + " in " + location))) {
-                    return true;
-                }
-            }
-            return false;
-        } catch (IOException | IllegalArgumentException e) {
-            LOGGER.warn(
-                    "{} {} cannot be read as an archive, so it is not looked into: {}",
-                    LOG_PREFIX,
-                    location,
-                    e.toString());
-            return false;
-        }
-    }
-
-    /**
-     * Whether the Java archive at the current entry of the stream holds code of its own, false as well when it cannot
-     * be read, so that the archives next to it are still read. The stream goes on after the inner one is closed.
-     */
-    private static boolean innerArchiveContainsCode(final ZipInputStream nested, final String location) {
-        try (ZipInputStream inner = open(new KeepOpenInputStream(nested))) {
-            for (ZipEntry entry = inner.getNextEntry(); entry != null; entry = inner.getNextEntry()) {
-                if (isCode(baseName(entry.getName()))) {
-                    return true;
-                }
-            }
-            return false;
-        } catch (IOException | IllegalArgumentException e) {
-            LOGGER.warn(
-                    "{} {} cannot be read as an archive, so it is not looked into: {}",
-                    LOG_PREFIX,
-                    location,
-                    e.toString());
-            return false;
-        }
-    }
-
-    private static ZipInputStream open(final InputStream input) {
-        return new ZipInputStream(input, StandardCharsets.ISO_8859_1);
-    }
-
-    /** A stream whose close leaves the stream it reads from open. */
-    private static final class KeepOpenInputStream extends FilterInputStream {
-
-        KeepOpenInputStream(final InputStream input) {
-            super(input);
-        }
-
-        @Override
-        public void close() {}
-    }
-
     /** The lower-case name of an entry without its directories. */
     private static String baseName(final String entryName) {
         // a zip written on Windows may separate directories with backslashes
@@ -238,10 +160,6 @@ public final class ComponentFileUtils {
             return !DECLARATION_CLASSES.contains(baseName);
         }
         return endsWithAny(baseName, SHARED_LIBRARIES);
-    }
-
-    private static boolean isJavaArchive(final String baseName) {
-        return endsWithAny(baseName, JAVA_ARCHIVES);
     }
 
     private static boolean endsWithAny(final String name, final List<String> suffixes) {

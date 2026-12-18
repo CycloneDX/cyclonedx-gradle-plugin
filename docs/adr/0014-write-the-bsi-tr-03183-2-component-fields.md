@@ -18,9 +18,10 @@ file and reads the POM of every module, but wrote none of these, so builds that 
 
 Whether a Java archive contains code is read from its list of entries: a class file other than `module-info.class` or
 `package-info.class`, or a shared library, makes it executable, since section 3.2.6 counts any file whose code a runtime
-system executes. When its own entries hold none, the Java archives nested in it are read entry by entry, as deep as an
-EAR holding a WAR holding a jar. Finding none leaves the flag out, because code also comes as scripts and other forms
-the plugin does not look for. The main component's archive is known by name only, so it gets no executable flag.
+system executes. The Java archives nested in it are not opened, so an archive whose code sits only in them, such as an
+AAR whose only code is its `classes.jar`, gets no flag either. Finding none leaves the flag out, because code also comes
+as scripts and other forms the plugin does not look for. The main component's archive is known by name only, so it gets
+no executable flag.
 
 A module's creator is taken only from what its own POM declares, the POM embedded in its artifact first, the order its
 references are read in, else the POM in the repository. A url that is no web address, such as N/A or one left with a
@@ -36,8 +37,11 @@ carries the entity its own task configures.
   for it.
 - **`non-executable` when no code is found.** Wrong for a webjar of scripts or a WAR of JSPs, unless the plugin knew
   every form code takes.
-- **A nested Java archive as code without reading it.** Cheaper, but a WAR bundling only resource jars would be
-  called executable.
+- **A nested Java archive as code without reading it.** As cheap as reading the archive's own entries, but a WAR
+  bundling only resource jars would be called executable.
+- **Open the nested Java archives.** It would tell an AAR, an EAR, or a WAR whose code sits in `WEB-INF/lib` apart,
+  but only by decompressing the nested archives of every Java archive without code of its own, in every build that
+  writes the document. Leaving their flag out costs no time; the flag is then missing, not wrong.
 - **The organization and scm a module inherits as its creator.** Right where the parent is the same organization's, as
   in most Apache modules, but wrong where it is not, and the POM does not say which.
 - **The organizational entity for every project of the build.** An included build is a project too, so the entity
@@ -61,8 +65,8 @@ carries the entity its own task configures.
 - No new file input: the resolved files are already inputs, contents included. With the switch on, the declared
   creator joins the metadata declared as an input ([ADR 0010](0010-declare-sbom-evidence-as-task-inputs.md)); without
   it, the creator is left out of the metadata, and the cache key stays what it was.
-- A Java archive with code of its own costs a read of its list of entries; one without is read through its nested
-  archives, which costs about one decompression of them. Code nested deeper than a jar in a WAR in an EAR is not found.
+- Telling whether a Java archive is executable costs a read of its list of entries, never a decompression. An AAR, an
+  EAR, or a WAR whose code sits only in the Java archives nested in it gets no executable flag.
 - A consumer checking the taxonomy's cardinality sees a flag missing where it was not established, and a creator missing
   where the module's own POM declares neither an organization URL nor an scm URL, or for a project outside the
   aggregated ones.

@@ -26,11 +26,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.cyclonedx.model.Property;
@@ -52,48 +50,30 @@ class ComponentFileUtilsTest {
     }
 
     @Test
-    void javaArchivesWithCodeInANestedJavaArchiveAreExecutable() throws IOException {
-        final byte[] lib = zip(entry("META-INF/MANIFEST.MF"), entry("com/example/Lib.class"));
-        assertNestedJavaArchive("app-1.0.war", "executable", entry("WEB-INF/lib/lib-1.0.jar", lib));
-        assertNestedJavaArchive("lib-1.0.aar", "executable", entry("AndroidManifest.xml"), entry("classes.jar", lib));
+    void javaArchivesWithCodeOfTheirOwnBesideNestedJavaArchivesAreExecutable() throws IOException {
+        final byte[] resources = zip(entry("config/app.properties"));
         assertNestedJavaArchive(
-                "app-1.0.ear", "executable", entry("app-1.0.war", zip(entry("WEB-INF/lib/lib-1.0.jar", lib))));
-        assertNestedJavaArchive(
-                "app-2.0.war",
+                "app-1.0.war",
                 "executable",
-                entry("WEB-INF/lib/broken-1.0.jar", "not a zip file".getBytes(StandardCharsets.UTF_8)),
-                entry("WEB-INF/lib/lib-1.0.jar", lib));
+                entry("WEB-INF/lib/resources-1.0.jar", resources),
+                entry("WEB-INF/classes/com/example/App.class"));
+        assertNestedJavaArchive(
+                "native-1.0.aar",
+                "executable",
+                entry("classes.jar", zip(entry("com/example/Lib.class"))),
+                entry("jni/arm64-v8a/libnative.so"));
     }
 
     @Test
-    void aNestedJavaArchiveThatCannotBeReadDoesNotHideTheOnesNextToIt() throws IOException {
-        final byte[] lib = zip(entry("com/example/Lib.class"));
-        // random bytes do not compress, so cutting the archive in half cuts into the data of its entry
-        final byte[] data = new byte[64 * 1024];
-        new Random(42).nextBytes(data);
-        final byte[] whole = zip(entry("config/data.properties", data));
-        final byte[] truncated = Arrays.copyOf(whole, whole.length / 2);
-        final byte[] war = zip(entry("WEB-INF/lib/a-broken-1.0.jar", truncated), entry("WEB-INF/lib/lib-1.0.jar", lib));
+    void javaArchivesWhoseCodeSitsOnlyInNestedJavaArchivesGetNoExecutableFlag() throws IOException {
+        // the nested archives are not opened, so whether such an archive is executable cannot be told
+        final byte[] lib = zip(entry("META-INF/MANIFEST.MF"), entry("com/example/Lib.class"));
+        assertNestedJavaArchive("app-1.0.war", null, entry("WEB-INF/lib/lib-1.0.jar", lib));
+        assertNestedJavaArchive("lib-1.0.aar", null, entry("AndroidManifest.xml"), entry("classes.jar", lib));
+        assertNestedJavaArchive("app-1.0.ear", null, entry("app-1.0.war", zip(entry("WEB-INF/lib/lib-1.0.jar", lib))));
 
-        assertNestedJavaArchive("app-1.0.ear", "executable", entry("app-1.0.war", war));
-    }
-
-    @Test
-    void javaArchivesWithoutCodeInTheirNestedJavaArchivesGetNoExecutableFlag() throws IOException {
         final byte[] resources = zip(entry("META-INF/MANIFEST.MF"), entry("config/app.properties"));
         assertNestedJavaArchive("resources-1.0.war", null, entry("WEB-INF/lib/resources-1.0.jar", resources));
-        assertNestedJavaArchive("resources-1.0.aar", null, entry("AndroidManifest.xml"), entry("classes.jar", zip()));
-        assertNestedJavaArchive(
-                "broken-1.0.war",
-                null,
-                entry("WEB-INF/lib/broken-1.0.jar", "not a zip file".getBytes(StandardCharsets.UTF_8)));
-    }
-
-    @Test
-    void javaArchivesNestedDeeperThanAnEarHoldingAWarHoldingAJarAreNotRead() throws IOException {
-        final byte[] tooDeep = zip(entry("inner-1.0.jar", zip(entry("com/example/Lib.class"))));
-        assertNestedJavaArchive(
-                "deep-1.0.ear", null, entry("app-1.0.war", zip(entry("WEB-INF/lib/lib-1.0.jar", tooDeep))));
     }
 
     @Test
